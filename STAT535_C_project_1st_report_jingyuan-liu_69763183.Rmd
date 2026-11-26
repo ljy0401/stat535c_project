@@ -1,0 +1,34 @@
+---
+title: "A Comparative Evaluation of Sampling Methods for Truncated Multivariate Normal: Naive Rejection, Constrained Metropolis-Hastings MCMC, and Parameter Transformation"
+author: "Jingyuan Liu (69763183)"
+date: "`r Sys.Date()`"
+output: pdf_document
+geometry: "top=1in, bottom=1in, left=1in, right=1in"
+fontsize: 11pt
+bibliography: proposal_reference.bib
+---
+
+## Abstract
+
+## Introduction
+
+## Methods
+
+## Results
+
+## Conclusions
+
+### Limitations
+
+### Future Directions
+
+### Responsible Use of AI
+
+\newpage
+
+## References
+
+\newpage
+
+## Appendix A (GitHub Link & Software Packages)
+The GitHub link for this project is: [https://github.com/ljy0401/stat535c_project.git](https://github.com/ljy0401/stat535c_project.git).
