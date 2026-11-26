@@ -1,0 +1,26 @@
+---
+title: "**\\small A Comparative Evaluation of Sampling Methods for Truncated Multivariate Normal: Naive Rejection, Constrained Metropolis-Hastings MCMC, and Parameter Transformation**"
+subtitle: "\\small Jingyuan Liu (69763183) November 2026"
+output: pdf_document
+geometry: "top=1in, bottom=1in, left=1in, right=1in"
+fontsize: 10pt
+bibliography: proposal_reference.bib
+---
+## Abstract
+
+Sampling from truncated multivariate normal (tMVN) distributions with linear or nonlinear constraints is commonly seen in Bayesian constraints statistics and many other applied fields such as econometrics, nuclear physics, and machine learning. It can also be used to model some extreme events under rare conditions [@maatouk2026truncated; @cao2024scalable]. However, the sampling of tMVN is still challenging due to the truncation and low acceptance rates. @cao2024scalable claims that the acceptance rate rapidly decreases as the boundary moves further from the mean into the tail or as dimensionality increases. In this project, I will focus on relative low-dimensional scenarios ($d=2$) for easier visualizations, but a relative strict truncation with linear constraint that is far from the mean to simulate an extreme and rare event.  
+
+The setup of this project was originally inspired by Figure 1 from a recent paper by @hum2026berksons, which shows the sampling of a bivariate normal distribution with a linear constraint. Let's say $X_i$ and $Y_i$ are independent and $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i \ge 300$, which represents a rare event in the tail of the distribution. The goal is to sample from the truncated bivariate normal distribution defined by this constraint.
+
+I aim to compare three different sampling methods for tMVN: naive rejection sampling, constrained Metropolis-Hastings MCMC, and parameter transformation. The naive rejection sampling is the baseline method, I sample $(X_i,Y_i)$ randomly from the unconstrained bivariate normal distribution as defined above, and only accept samples when $X_i+Y_i \ge 300$. For the Metropolis-Hastings algorithm, let $z = [X, Y]^T$. Thus, $\pi(z) \propto \mathcal{N}_2(z \mid \boldsymbol{\mu}, \mathbf{\Sigma}) \cdot \mathbb{I}(X + Y \ge 300)$. We always initialize the chain from an acceptable region where $X^{0} + Y^{0} \ge 300$, and a natural proposal distribution is $q(z^{*} \mid z) = \mathcal{N}_2(z^{*}; z, \epsilon \mathbf{I})$ for some chosen step size $\epsilon$. The third method is parameter transformation, which transforms the original variables $(X, Y)$ into a new set of variables $(Z_1, Z_2)$ that is defined on an unconstrained space (the constraint is automatically satisfied). This is the underlying algorithm that some modern probabilistic programming languages like *Stan* use behind the scenes [@stanref]. For example, we define $Z_1 = \log(X+Y - 300)$ and $Z_2=X-Y$, which gives unconstrained parameter vector $z = [Z_1, Z_2]^T$ in $\mathbb{R}^2$. Once we have the transformed target density $\pi(Z_1, Z_2)$, it has zero constraints and the domain for both $Z_1$ and $Z_2$ is $(-\infty, \infty)$. We then just sample from the unconstrained distribution $\pi(Z_1, Z_2)$ and transform back to $(X, Y)$ using the inverse transformation. To compute the transformed density, we need to compute the determinant of the inverse transformation function, which can be found in the **Multivariate changes of variables** section of @stanref, and will be further demonstrated in the report.
+
+I will evaluate their performance in terms of computational efficiency, convergence properties, and accuracy in estimating the target distribution. For example, depending on the time and space, I might compare the rejection rates, run times, and effective sample sizes to evaluate computational efficiency. For convergence properties, I might visualize the trace plots and density plots for each initialized chain and compute the Gelman-Rubin statistic $\hat{R}$. Finally, I might evaluate some ground truth quantities such as $\bar{X}_{\text{sampled}}$, $\bar{Y}_{\text{sampled}}$, and $\widehat{\operatorname{Corr}}(X,Y)$ to assess the accuracy of each method. The results of this study will provide insights into the strengths and limitations of each method and guide practitioners in selecting appropriate sampling techniques for tMVN distributions. Since the primary goal of this project is not to tune the MCMC algorithm, I will probably use a fixed step size $\epsilon$ and fixed number of samples in the warmup and sampling phases for the second and third method algorithm and will not perform any tuning. If time permits, I might do a bit tuning.
+
+## Initial Progress
+
+I will do this project myself so I will not split the work with any group members. I have not implemented the code yet, but I have a clear plan for the implementation. I have also discussed my idea with the professor during the office hours and received some feedback (i.e., the parameter transformation method). I will derive the mathematical procedures for the second and third methods and implement them in R in the coming weeks.
+
+## References
+
+
+
