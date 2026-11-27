@@ -2,17 +2,34 @@
 title: "A Comparative Evaluation of Sampling Methods for Truncated Multivariate Normal: Naive Rejection, Constrained Metropolis-Hastings MCMC, and Parameter Transformation"
 author: "Jingyuan Liu (69763183)"
 date: "`r Sys.Date()`"
-output: pdf_document
+output: 
+  bookdown::pdf_document2:
+    toc: false
+    number_sections: false
 geometry: "top=1in, bottom=1in, left=1in, right=1in"
 fontsize: 11pt
-bibliography: proposal_reference.bib
+bibliography: reference.bib
 ---
 
 ## Abstract
 
 ## Introduction
 
+Sampling from truncated multivariate normal (tMVN) distributions with linear or nonlinear constraints is commonly seen in constrained Bayesian statistics and many other applied fields such as econometrics, nuclear physics, and machine learning. It can also be used to model some extreme events under rare conditions [@maatouk2026truncated; @cao2024scalable]. However, the sampling of tMVN is still challenging due to the truncation and low acceptance rates. @cao2024scalable claim that the acceptance rate rapidly decreases as the boundary moves further from the mean into the tail or as the dimension increases. 
+
+This project focuses on a low-dimensional setting ($d=2$) for easier visualizations, but with a strict linear truncation constraint that is far from the mean to simulate an extreme and rare event. The setup of this project was originally inspired by Figure 1 from a recent paper by @hum2026berksons, which shows the sampling of a bivariate normal distribution with a linear constraint. Specifically, let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i \ge 300$, which represents a rare low-probability event in the tail of the distribution. The goal is to sample from the truncated bivariate normal distribution defined by this constraint. This project compares three approaches: naive rejection sampling, constrained Metropolis-Hastings (MH), and an unconstrained MH algorithm with Jacobian-adjusted parameter transformation in terms of computational efficiency, convergence diagnostics, and estimation accuracy. Appendices A to C provide the GitHub link and software packages, additional mathematical derivations, and code implementation for this project, which can be referred to for further details.
+
 ## Methods
+
+```{r warning=FALSE, message=FALSE, include=FALSE}
+alpha <- (300 - 200) / sqrt(1800)
+lambda <- dnorm(alpha) / (1-pnorm(alpha))
+mu_sum <- 200 + sqrt(1800) * lambda
+var_sum <- 1800 * (1 - lambda * (lambda - alpha))
+```
+
+
+The two parameters of interest are the expectation and variance of $X_i+Y_i$ given the constraint above ($\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i \ge 300]$). Since $X_i$ and $Y_i$ are independent and have identical normal distributions ($\mu = 100$ and $\sigma = 30$), the true values of these parameters can be computed in a closed form. Given $(X_i+Y_i) \stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800)$, **THEOREM 22.2** from @Greene2003EconometricAnalysis uses $\delta(\alpha)$ and the inverse Mills ratio $\lambda(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i \ge 300]=$ `r round(var_sum, 4)`.
 
 ## Results
 
@@ -28,7 +45,39 @@ bibliography: proposal_reference.bib
 
 ## References
 
+<div id="refs"></div>
+
 \newpage
 
 ## Appendix A (GitHub Link & Software Packages)
 The GitHub link for this project is: [https://github.com/ljy0401/stat535c_project.git](https://github.com/ljy0401/stat535c_project.git).
+
+\newpage
+
+## Appendix B (Mathematical Derivations)
+
+### 1. Conditional Expectation and Variance of $X_i + Y_i$
+
+Let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$, and define the sum $S_i = X_i + Y_i$. By the properties of independent normal random variables:
+$$S_i\stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800),$$
+
+Let $\mu_S = 200$ and $\sigma_S = \sqrt{1800} = 30\sqrt{2}$. By **THEOREM 22.2** in @Greene2003EconometricAnalysis, the conditional expectation and variance of $S_i=X_i + Y_i$ given the truncation threshold $a=300$ are:
+$$\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300] = \mathbb{E}[S_i|S_i \ge 300]=\mu_S + \sigma_S \lambda(\alpha),$$
+where $\alpha = \frac{a - \mu_S}{\sigma_S} = \frac{300 - 200}{30\sqrt{2}} \approx 2.3570$ and $\lambda(\alpha) = \frac{\phi(\alpha)}{1 - \Phi(\alpha)}$ where $\phi(\cdot)$ and $\Phi(\cdot)$ are the standard normal PDF and CDF, respectively. Therefore, 
+$$\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300] \approx 200 + 30\sqrt{2} \cdot \frac{\phi(2.3570)}{1 - \Phi(2.3570)} \approx 314.2518.$$
+Similarly, the conditional variance is given by:
+$$\text{Var}[X_i+Y_i \mid X_i+Y_i \ge 300] = \text{Var}[S_i \mid S_i \ge 300] = \sigma_S^2 [1 - \delta(\alpha)],$$
+where $\delta(\alpha) = \lambda(\alpha)[\lambda(\alpha) - \alpha]$.
+$$\text{Var}[X_i+Y_i \mid X_i+Y_i \ge 300] \approx 1800(1-\delta(2.3570)) \approx 171.7073.$$
+
+\newpage
+
+## Appendix C (Code Implementation)
+```{r eval=FALSE}
+# compute the true values of the conditional expectation and variance 
+# of X_i + Y_i given the truncation threshold  X_i + Y_i >= 300
+alpha <- (300 - 200) / sqrt(1800)
+lambda <- dnorm(alpha) / (1-pnorm(alpha))
+mu_sum <- 200 + sqrt(1800) * lambda
+var_sum <- 1800 * (1 - lambda * (lambda - alpha))
+```

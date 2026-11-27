@@ -4,7 +4,7 @@ subtitle: "\\small Jingyuan Liu (69763183) November 2026"
 output: pdf_document
 geometry: "top=1in, bottom=1in, left=1in, right=1in"
 fontsize: 10pt
-bibliography: proposal_reference.bib
+bibliography: reference.bib
 ---
 ## Abstract
 
