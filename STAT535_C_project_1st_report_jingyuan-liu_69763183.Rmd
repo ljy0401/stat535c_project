@@ -17,7 +17,7 @@ bibliography: reference.bib
 
 Sampling from truncated multivariate normal (tMVN) distributions with linear or nonlinear constraints is commonly seen in constrained Bayesian statistics and many other applied fields such as econometrics, nuclear physics, and machine learning. It can also be used to model some extreme events under rare conditions [@maatouk2026truncated; @cao2024scalable]. However, the sampling of tMVN is still challenging due to the truncation and low acceptance rates. @cao2024scalable claim that the acceptance rate rapidly decreases as the boundary moves further from the mean into the tail or as the dimension increases. 
 
-This project focuses on a low-dimensional setting ($d=2$) for easier visualizations, but with a strict linear truncation constraint that is far from the mean to simulate an extreme and rare event. The setup of this project was originally inspired by Figure 1 from a recent paper by @hum2026berksons, which shows the sampling of a bivariate normal distribution with a linear constraint. Specifically, let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i \ge 300$, which represents a rare low-probability event in the tail of the distribution. The goal is to sample from the truncated bivariate normal distribution defined by this constraint. This project compares three approaches: naive rejection sampling, constrained Metropolis-Hastings (MH), and an unconstrained MH algorithm with Jacobian-adjusted parameter transformation in terms of computational efficiency, convergence diagnostics, and estimation accuracy. Appendices A to C provide the GitHub link and software packages, additional mathematical derivations, and code implementation for this project, which can be referred to for further details.
+This project focuses on a low-dimensional setting ($d=2$), but with a strict linear truncation constraint that is far from the mean to simulate an extreme and rare event. The setup of this project was originally inspired by Figure 1 from a recent paper by @hum2026berksons. Specifically, let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i > 300$, which represents a rare low-probability event in the tail of the distribution. The goal is to sample from the truncated bivariate normal distribution defined by this constraint. This project compares three approaches: naive rejection sampling, constrained Metropolis-Hastings (MH), and an unconstrained MH algorithm with Jacobian-adjusted parameter transformation in terms of computational efficiency, convergence diagnostics, and estimation accuracy. Appendices A to D provide the GitHub link and software packages, additional mathematical derivations, supplementary figures, and code implementation for this project, which can be referred to for further details.
 
 ## Methods
 
@@ -28,8 +28,80 @@ mu_sum <- 200 + sqrt(1800) * lambda
 var_sum <- 1800 * (1 - lambda * (lambda - alpha))
 ```
 
+The two parameters of interest are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$. Although sampling occurs in two dimensions on $(X_i, Y_i) \in \mathbb{R}^2$ subject to $X_i + Y_i > 300$, evaluation mainly focuses on the conditional expectation and variance of the one-dimensional sum $S_i = X_i + Y_i$, which makes the diagnostics more straightforward and easier to visualize using trace plots and density plots. Since $X_i$ and $Y_i$ are independent and have identical normal distributions ($\mu = 100$ and $\sigma = 30$), the true values of these parameters can be computed in a closed form. Given $(X_i+Y_i) \stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800)$, **THEOREM 22.2** from @Greene2003EconometricAnalysis uses the inverse Mills ratio $\lambda(\alpha)$ and $\delta(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(var_sum, 4)`, which provides clear accuracy benchmarks for evaluating the performance of the three sampling methods.
 
-The two parameters of interest are the expectation and variance of $X_i+Y_i$ given the constraint above ($\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i \ge 300]$). Since $X_i$ and $Y_i$ are independent and have identical normal distributions ($\mu = 100$ and $\sigma = 30$), the true values of these parameters can be computed in a closed form. Given $(X_i+Y_i) \stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800)$, **THEOREM 22.2** from @Greene2003EconometricAnalysis uses $\delta(\alpha)$ and the inverse Mills ratio $\lambda(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i \ge 300]=$ `r round(var_sum, 4)`.
+```{r warning=FALSE, message=FALSE, include=FALSE}
+library(MASS)
+library(tidyverse)
+set.seed(535)
+
+# naive rejection sampling
+n_draws <- 5000
+mu <- c(100, 100)
+sigma <- matrix(c(900, 0,
+                  0, 900), nrow = 2, byrow = TRUE)
+
+# sample from the bivariate normal distribution
+draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
+
+naive_df <- data.frame(
+  xi = draws[, 1],
+  yi = draws[, 2],
+  si = draws[, 1] + draws[, 2],
+  rejectornot = ifelse(draws[, 1] + draws[, 2] > 300, "Accept", "Reject")
+)
+
+naive_accept <- sum(naive_df$rejectornot == "Accept")
+naive_accept_rate <- sum(naive_df$rejectornot == "Accept")/n_draws
+naive_mean_si <- mean(naive_df$si[naive_df$rejectornot == "Accept"])
+naive_var_si <- var(naive_df$si[naive_df$rejectornot == "Accept"])
+
+naive_sample_plot <- ggplot(naive_df, aes(x = xi, y = yi, color = rejectornot)) +
+  geom_point(alpha = 0.6, size = 1) +
+  geom_abline(
+    intercept = 300,
+    slope = -1,
+    color = "red",
+    linewidth = 0.8
+  ) +
+  scale_color_manual(
+    values = c("Reject" = "lightgrey", "Accept" = "blue"),
+    labels = c("Accept" = "Accepted (X + Y > 300)",
+               "Reject" = "Rejected (X + Y <= 300)")
+  ) +
+  coord_fixed() +
+  labs(
+    title = "Naive Rejection Sampling (N = 5,000)",
+    subtitle = expression(paste("Truncation boundary: ", X[i]+Y[i]==300)),
+    x = expression(X[i]),
+    y = expression(Y[i]),
+    color = "Status"
+  ) +
+  theme_light() +
+  theme(legend.position = "right")
+ggsave(
+  filename = "visualizations/naive_sample_plot.png",
+  plot = naive_sample_plot
+)
+```
+
+**Method 1: Naive Rejection Sampling:** 5,000 independent candidate draws are generated from $\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$, and only those satisfying the constraint $X_i + Y_i > 300$ are retained. The empirical acceptance rate is calculated as the ratio of accepted samples to 5000 total draws. Figure \@ref(fig:naive-scatter) visualizes the accepted and rejected samples, with the truncation boundary $X_i + Y_i = 300$ shown as a red line.
+
+```{r naive-scatter, fig.cap="Naive rejection sampling plot colored by the acceptance status.", fig.width=5, fig.height=4, echo=FALSE}
+options(repr.plot.width=5, repr.plot.height=4)
+naive_sample_plot
+```
+
+**Method 2: Constrained Metropolis-Hastings (MH):** Let $\mathbf{z} = (x, y)^T \in \mathbb{R}^2$ denote the state vector, given $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$, the target density is:
+$$\pi_z(\mathbf{z}) \propto f_{\mathcal{N}_2}(\mathbf{z}; \boldsymbol{\mu}, \boldsymbol{\Sigma}) \, \mathbb{I}(x + y > 300).$$
+This algorithm chooses the initial state to be in the feasible region (i.e., $\pi_z(\mathbf{z}^{(0)})\neq 0$) and uses a bivariate normal proposal distribution centered at the current state, $\mathbf{z}^* \mid \mathbf{z}^{(t)} \sim \mathcal{N}_2\big(\mathbf{z}^{(t)}, \boldsymbol{\Sigma}_{\text{2}}\big),$
+where $\boldsymbol{\Sigma}_{\text{2}}$ is a fixed diagonal covariance matrix proportional to the coordinate variance, $\boldsymbol{\Sigma}_{\text{2}} = c_2 \cdot \text{diag}\big(\sigma_X^2, \sigma_Y^2\big)= c_2 \cdot \text{diag}\big(30^2, 30^2\big)$,
+with scale factor $c_2 > 0$ chosen to satisfy a comparable acceptance rate with **Method 3**. Because the proposal density is symmetric, $q(\mathbf{z}^* \mid \mathbf{z}^{(t)}) = q(\mathbf{z}^{(t)} \mid \mathbf{z}^*)$, the acceptance probability can be simplified to^[The indicator in the denominator is not needed because it will never be zero for the current state as long as the chain starts in the feasible region, which is guaranteed by the initial condition.]:
+$$\alpha(\mathbf{z}^{(t)}, \mathbf{z}^*) = \min\!\left(1,\, \frac{f_{\mathcal{N}_2}(\mathbf{z}^*; \boldsymbol{\mu}, \boldsymbol{\Sigma}) \, \mathbb{I}(x^* + y^* > 300)}{f_{\mathcal{N}_2}(\mathbf{z}^{(t)}; \boldsymbol{\mu}, \boldsymbol{\Sigma})}\right).$$
+
+**Method 3: Unconstrained MH with Jacobian-adjusted Parameter Transformation:** This method transforms the original variables $(X_i, Y_i)$ into a new set of variables $(U_i, V_i)$ that is defined on an **unconstrained** space in $\mathbb{R}^2$. This is the underlying algorithm that some modern probabilistic programming languages like *Stan* use behind the scenes [@stanref]. Let $U_i = \log(X_i+Y_i - 300)$ and $V_i=X_i-Y_i$. The joint density of $(U_i, V_i)$ can be derived using the change of variables formula, which involves computing the determinant of the Jacobian matrix of the inverse transformation as shown in the **Multivariate changes of variables** section of @stanref. Let $\mathbf{w} = (u, v)^T \in \mathbb{R}^2$ denote the transformed state vector. $\mathbf{w}$ is sampled using an unconstrained MH algorithm with the density, and the samples are transformed back to $(x_i, y_i)$ using the inverse transformation^[The mathematical details of the derivations for this transformation are provided in Appendix B.]. The transformed density $\pi_w(\mathbf{w})$ can be simplified as:
+$$\pi_w(\mathbf{w}) \propto f_{\mathcal{N}_2}\left(f^{-1}(\mathbf{w}); \boldsymbol{\mu}, \boldsymbol{\Sigma}\right) \cdot \frac{1}{2}e^u,$$
+where $f^{-1}(\mathbf{w})=\big(\frac{1}{2}(e^u + 300 + v), \frac{1}{2}(e^u + 300 - v)\big)^T$, $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$ is the same as the original setup.
 
 ## Results
 
@@ -62,22 +134,108 @@ Let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf
 $$S_i\stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800),$$
 
 Let $\mu_S = 200$ and $\sigma_S = \sqrt{1800} = 30\sqrt{2}$. By **THEOREM 22.2** in @Greene2003EconometricAnalysis, the conditional expectation and variance of $S_i=X_i + Y_i$ given the truncation threshold $a=300$ are:
-$$\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300] = \mathbb{E}[S_i|S_i \ge 300]=\mu_S + \sigma_S \lambda(\alpha),$$
+$$\mathbb{E}[X_i+Y_i|X_i+Y_i > 300] = \mathbb{E}[S_i|S_i > 300]=\mu_S + \sigma_S \lambda(\alpha),$$
 where $\alpha = \frac{a - \mu_S}{\sigma_S} = \frac{300 - 200}{30\sqrt{2}} \approx 2.3570$ and $\lambda(\alpha) = \frac{\phi(\alpha)}{1 - \Phi(\alpha)}$ where $\phi(\cdot)$ and $\Phi(\cdot)$ are the standard normal PDF and CDF, respectively. Therefore, 
-$$\mathbb{E}[X_i+Y_i|X_i+Y_i \ge 300] \approx 200 + 30\sqrt{2} \cdot \frac{\phi(2.3570)}{1 - \Phi(2.3570)} \approx 314.2518.$$
+$$\mathbb{E}[X_i+Y_i|X_i+Y_i > 300] \approx 200 + 30\sqrt{2} \cdot \frac{\phi(2.3570)}{1 - \Phi(2.3570)} \approx 314.2518.$$
 Similarly, the conditional variance is given by:
-$$\text{Var}[X_i+Y_i \mid X_i+Y_i \ge 300] = \text{Var}[S_i \mid S_i \ge 300] = \sigma_S^2 [1 - \delta(\alpha)],$$
+$$\text{Var}[X_i+Y_i \mid X_i+Y_i > 300] = \text{Var}[S_i \mid S_i > 300] = \sigma_S^2 [1 - \delta(\alpha)],$$
 where $\delta(\alpha) = \lambda(\alpha)[\lambda(\alpha) - \alpha]$.
-$$\text{Var}[X_i+Y_i \mid X_i+Y_i \ge 300] \approx 1800(1-\delta(2.3570)) \approx 171.7073.$$
+$$\text{Var}[X_i+Y_i \mid X_i+Y_i > 300] \approx 1800(1-\delta(2.3570)) \approx 171.7073.$$
+
+### 2. Derivation of the Unconstrained Target Density via Change of Variables and Jacobian Adjustment
+
+Let $\mathbf{z} = (x, y)^T \in \mathbb{R}^2$ denote a state vector subject to the constraint $x + y > 300$, and let $\mathbf{w} = (u, v)^T \in \mathbb{R}^2$ denote the transformed state vector. Given the constraint $x + y > 300$, define $u$ and $v$ onto unconstrained $\mathbb{R}^2$ by
+$$\begin{aligned} u &= \log(x + y - 300), \\ v &= x - y. \end{aligned}.$$
+It is not hard to convince that $u \in (-\infty, \infty)$ and $v \in (-\infty, \infty)$.
+
+The following inverse transformation function $f^{-1}$ can be derived:
+$$\begin{aligned} x + y &= e^u + 300, \\ x - y &= v, \end{aligned}$$
+which implies that 
+$$\begin{aligned} x &= \frac{1}{2}\big(e^u + 300 + v\big), \\ y &= \frac{1}{2}\big(e^u + 300 - v\big). \end{aligned}.$$
+Therefore, the inverse transformation function is:
+$f^{-1}(\mathbf{w})=\big(\frac{1}{2}(e^u + 300 + v), \frac{1}{2}(e^u + 300 - v)\big)^T$
+
+Then the Jacobian matrix of this inverse transformation function is:
+$$J_{f^{-1}}(\mathbf{w})  = \begin{pmatrix} \dfrac{\partial x}{\partial u} & \dfrac{\partial x}{\partial v} \\ \dfrac{\partial y}{\partial u} & \dfrac{\partial y}{\partial v} \end{pmatrix} = \begin{pmatrix} \dfrac{1}{2}e^u & \dfrac{1}{2} \\ \dfrac{1}{2}e^u & -\dfrac{1}{2} \end{pmatrix}.$$
+Then, taking the absolute value of the determinant of $J_{f^{-1}}(\mathbf{w})$ gives
+$$|\det J_{f^{-1}}(\mathbf{w})| = \bigg|\left(\frac{1}{2}e^u\right)\left(-\frac{1}{2}\right) - \left(\frac{1}{2}\right)\left(\frac{1}{2}e^u\right)\bigg| = \bigg|-\frac{1}{4}e^u - \frac{1}{4}e^u\bigg| = \frac{1}{2}e^u.$$
+This gives the Jacobian adjustment term for the transformed density. Therefore, the unconstrained target density of $(U_i, V_i)$ is:
+$$\pi_w(\mathbf{w}) = \pi_z\big(f^{-1}(\mathbf{w})\big)\left\vert{}\det J_{f^{-1}}(\mathbf{w})\right\vert{}.$$
+Since $\pi_z(\mathbf{z}) \propto f_{\mathcal{N}_2}(\mathbf{z}; \boldsymbol{\mu}, \boldsymbol{\Sigma})\mathbb{I}(x + y > 300)$ and $\mathbb{I}\big(x(u, v) + y(u, v) > 300\big) = 1$ for all $(u, v)^T \in \mathbb{R}^2$ under this transformation, the transformed density can be simplified as:
+$$\pi_w(\mathbf{w}) \propto f_{\mathcal{N}_2}\left(f^{-1}(\mathbf{w}); \boldsymbol{\mu}, \boldsymbol{\Sigma}\right) \cdot \frac{1}{2}e^u,$$
+where $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$ is the same as the original setup.
 
 \newpage
 
-## Appendix C (Code Implementation)
+## Appendix C (Additional Figures)
+
+\newpage
+
+## Appendix D (Code Implementation)
 ```{r eval=FALSE}
 # compute the true values of the conditional expectation and variance 
-# of X_i + Y_i given the truncation threshold  X_i + Y_i >= 300
+# of X_i + Y_i given the truncation threshold  X_i + Y_i > 300
 alpha <- (300 - 200) / sqrt(1800)
 lambda <- dnorm(alpha) / (1-pnorm(alpha))
 mu_sum <- 200 + sqrt(1800) * lambda
 var_sum <- 1800 * (1 - lambda * (lambda - alpha))
 ```
+
+```{r eval=FALSE}
+library(MASS)
+library(tidyverse)
+set.seed(535)
+
+# naive rejection sampling
+n_draws <- 5000
+mu <- c(100, 100)
+sigma <- matrix(c(900, 0,
+                  0, 900), nrow = 2, byrow = TRUE)
+
+# sample from the bivariate normal distribution
+draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
+
+naive_df <- data.frame(
+  xi = draws[, 1],
+  yi = draws[, 2],
+  si = draws[, 1] + draws[, 2],
+  rejectornot = ifelse(draws[, 1] + draws[, 2] > 300, "Accept", "Reject")
+)
+
+naive_accept <- sum(naive_df$rejectornot == "Accept")
+naive_accept_rate <- sum(naive_df$rejectornot == "Accept")/n_draws
+naive_mean_si <- mean(naive_df$si[naive_df$rejectornot == "Accept"])
+naive_var_si <- var(naive_df$si[naive_df$rejectornot == "Accept"])
+
+naive_sample_plot <- ggplot(naive_df, aes(x = xi, y = yi, color = rejectornot)) +
+  geom_point(alpha = 0.6, size = 1) +
+  geom_abline(
+    intercept = 300,
+    slope = -1,
+    color = "red",
+    linewidth = 0.8
+  ) +
+  scale_color_manual(
+    values = c("Reject" = "lightgrey", "Accept" = "blue"),
+    labels = c("Accept" = "Accepted (X + Y > 300)",
+               "Reject" = "Rejected (X + Y <= 300)")
+  ) +
+  coord_fixed() +
+  labs(
+    title = "Naive Rejection Sampling (N = 5,000)",
+    subtitle = expression(paste("Truncation boundary: ", X[i]+Y[i]==300)),
+    x = expression(X[i]),
+    y = expression(Y[i]),
+    color = "Status"
+  ) +
+  theme_light() +
+  theme(legend.position = "right")
+ggsave(
+  filename = "visualizations/naive_sample_plot.png",
+  plot = naive_sample_plot
+)
+
+options(repr.plot.width=5, repr.plot.height=4)
+naive_sample_plot
+```
+
