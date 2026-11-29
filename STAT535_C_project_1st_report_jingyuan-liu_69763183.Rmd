@@ -121,11 +121,104 @@ where $f^{-1}(\mathbf{w})=\big(\frac{1}{2}(e^u + 300 + v), \frac{1}{2}(e^u + 300
 $$\alpha(\mathbf{w}^{(t)}, \mathbf{w}^*) = \min\left(1,\, \frac{f_{\mathcal{N}_2}\left(f^{-1}(\mathbf{w^*}); \boldsymbol{\mu}, \boldsymbol{\Sigma}\right) \cdot \frac{1}{2}e^{u^*}}{f_{\mathcal{N}_2}\left(f^{-1}(\mathbf{w^{(t)}}); \boldsymbol{\mu}, \boldsymbol{\Sigma}\right) \cdot \frac{1}{2}e^{u^{(t)}}}\right).$$
 
 ```{r include=FALSE, warning=FALSE, message=FALSE}
+# Selecting the scaling constants c2 and c3 for the proposal distributions 
+# in Method 2 and Method 3 to achieve comparable acceptance rates
+# Trial values manually adjusted, aiming for alpha = 0.35 for both methods
+c2 <- 0.36   
+c3 <- 2.52  
 
+mu <- c(100, 100)
+sd_xy <- 30
+var_v <- 1800
+
+n_chains <- 5
+n_burnin <- 1000
+n_sample <- 1000
+total_steps <- n_burnin + n_sample
+
+# Original bivariate normal density (X and Y are independent)
+f_N2 <- function(z) {
+  dnorm(z[1], mean = mu[1], sd = sd_xy) * dnorm(z[2], mean = mu[2], sd = sd_xy)
+}
+
+# Method 2: Constrained MH using direct formula
+# Manually chosen 5 initial states that satisfy the constraint X + Y > 300
+inits_m2 <- list(
+  c(160, 160),
+  c(190, 130),
+  c(130, 190),
+  c(175, 175),
+  c(210, 110)
+)
+
+prop_sd_m2 <- sqrt(c2) * c(sd_xy, sd_xy)
+acc_m2 <- numeric(n_chains)
+
+for (m in seq_len(n_chains)) {
+  curr <- inits_m2[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m2)
+    
+    # Numerator: f_{N2}(z*) * I(x* + y* > 300)
+    if (prop[1] + prop[2] > 300) {
+      alpha <- min(1, f_N2(prop) / f_N2(curr))
+      if (runif(1) < alpha) {
+        curr <- prop
+        if (t > n_burnin) accepts <- accepts + 1
+      }
+    }
+    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 -> reject automatically
+  }
+  acc_m2[m] <- accepts / n_sample
+}
+
+# Method 3: Unconstrained MH with Parameter Transformation
+# Inverse transformation f^{-1}(w)
+f_inv <- function(w) {
+  u <- w[1]
+  v <- w[2]
+  eu <- exp(u)
+  c(0.5 * (eu + 300 + v), 0.5 * (eu + 300 - v))
+}
+
+# proportional transformed density: f_{N2}(f^{-1}(w)) * 0.5 * exp(u)
+pi_w <- function(w) {
+  f_N2(f_inv(w)) * 0.5 * exp(w[1])
+}
+
+# manually choose 5 initial states in the unconstrained space for method 3
+inits_m3 <- list(
+  c(log(20), 0),
+  c(log(10), 40),
+  c(log(10), -40),
+  c(log(50), 20),
+  c(log(5), -20)
+)
+
+prop_sd_m3 <- sqrt(c3) * sqrt(c(var_u, var_v))
+acc_m3 <- numeric(n_chains)
+
+for (m in seq_len(n_chains)) {
+  curr <- inits_m3[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m3)
+    
+    alpha <- min(1, pi_w(prop) / pi_w(curr))
+    if (runif(1) < alpha) {
+      curr <- prop
+      if (t > n_burnin) accepts <- accepts + 1
+    }
+  }
+  acc_m3[m] <- accepts / n_sample
+}
 ```
 
 
-For Method 2 and 3, each method initializes $5$ chains, and each chain has 1000 burn-in iterations and 1000 sampling iterations. To make their evaluation comparable, the scaling constants for the step size, $c_2$ and $c_3$, in Method 2 and 3 are chosen to achieve the same target acceptance rates, $\alpha \approx 0.35$, as suggested in @article_Roberts for two-dimensional proposals^[This theoretical optimal value $\alpha \approx 0.35$ relies on some regularity conditions like as standard Gaussian target densities, which should be treated with caution in this setup.]. Instead of adaptively tuning $c_2$ and $c_3$ in the burn-in phase for each chain, they are pre-determined through trial and error.
+For Method 2 and 3, each method initializes $5$ chains, and each chain has 1000 burn-in iterations and 1000 sampling iterations. To make their evaluation comparable, the scaling constants for the step size, $c_2$ and $c_3$, in Method 2 and 3 are chosen to achieve the same target acceptance rates, $\alpha \approx 0.35$, as suggested in @article_Roberts for two-dimensional proposals^[This theoretical optimal value $\alpha \approx 0.35$ relies on some regularity conditions like standard Gaussian target densities, which should be treated with caution in this setup.]. Instead of adapting $c_2$ and $c_3$ within each chain during the burn-in phase, they are manually selected via trial and error prior to running the final chains so that both methods achieve acceptance rates around $\alpha \approx 0.35$. Here, $c_2 =$ `r c2` and $c_3 =$ `r c3` are chosen.
 
 The two parameters of interest are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$. Although sampling occurs in two dimensions on $(X_i, Y_i) \in \mathbb{R}^2$ subject to $X_i + Y_i > 300$, evaluation mainly focuses on the conditional expectation and variance of the one-dimensional sum $S_i = X_i + Y_i$, which makes the diagnostics more straightforward and easier to visualize using trace plots and density plots. Since $X_i$ and $Y_i$ are independent and have identical normal distributions ($\mu = 100$ and $\sigma = 30$), the true values of these parameters can be computed in a closed form. Given $(X_i+Y_i) \stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800)$, **THEOREM 22.2** from @Greene2003EconometricAnalysis uses the inverse Mills ratio $\lambda(\alpha)$ and $\delta(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(var_sum, 4)`, which provides clear accuracy benchmarks for evaluating the performance of the three sampling methods.
 
@@ -283,3 +376,99 @@ eu_square <- integrate(
 var_u <- eu_square - eu^2
 ```
 
+```{r eval=FALSE}
+# Selecting the scaling constants c2 and c3 for the proposal distributions 
+# in Method 2 and Method 3 to achieve comparable acceptance rates
+# Trial values manually adjusted, aiming for alpha = 0.35 for both methods
+c2 <- 0.36   
+c3 <- 2.52  
+
+mu <- c(100, 100)
+sd_xy <- 30
+var_v <- 1800
+
+n_chains <- 5
+n_burnin <- 1000
+n_sample <- 1000
+total_steps <- n_burnin + n_sample
+
+# Original bivariate normal density (X and Y are independent)
+f_N2 <- function(z) {
+  dnorm(z[1], mean = mu[1], sd = sd_xy) * dnorm(z[2], mean = mu[2], sd = sd_xy)
+}
+
+# Method 2: Constrained MH using direct formula
+# Manually chosen 5 initial states that satisfy the constraint X + Y > 300
+inits_m2 <- list(
+  c(160, 160),
+  c(190, 130),
+  c(130, 190),
+  c(175, 175),
+  c(210, 110)
+)
+
+prop_sd_m2 <- sqrt(c2) * c(sd_xy, sd_xy)
+acc_m2 <- numeric(n_chains)
+
+for (m in seq_len(n_chains)) {
+  curr <- inits_m2[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m2)
+    
+    # Numerator: f_{N2}(z*) * I(x* + y* > 300)
+    if (prop[1] + prop[2] > 300) {
+      alpha <- min(1, f_N2(prop) / f_N2(curr))
+      if (runif(1) < alpha) {
+        curr <- prop
+        if (t > n_burnin) accepts <- accepts + 1
+      }
+    }
+    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 -> reject automatically
+  }
+  acc_m2[m] <- accepts / n_sample
+}
+
+# Method 3: Unconstrained MH with Parameter Transformation
+# Inverse transformation f^{-1}(w)
+f_inv <- function(w) {
+  u <- w[1]
+  v <- w[2]
+  eu <- exp(u)
+  c(0.5 * (eu + 300 + v), 0.5 * (eu + 300 - v))
+}
+
+# proportional transformed density: f_{N2}(f^{-1}(w)) * 0.5 * exp(u)
+pi_w <- function(w) {
+  f_N2(f_inv(w)) * 0.5 * exp(w[1])
+}
+
+# manually choose 5 initial states in the unconstrained space for method 3
+inits_m3 <- list(
+  c(log(20), 0),
+  c(log(10), 40),
+  c(log(10), -40),
+  c(log(50), 20),
+  c(log(5), -20)
+)
+
+prop_sd_m3 <- sqrt(c3) * sqrt(c(var_u, var_v))
+acc_m3 <- numeric(n_chains)
+
+for (m in seq_len(n_chains)) {
+  curr <- inits_m3[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m3)
+    
+    alpha <- min(1, pi_w(prop) / pi_w(curr))
+    if (runif(1) < alpha) {
+      curr <- prop
+      if (t > n_burnin) accepts <- accepts + 1
+    }
+  }
+  acc_m3[m] <- accepts / n_sample
+}
+```
