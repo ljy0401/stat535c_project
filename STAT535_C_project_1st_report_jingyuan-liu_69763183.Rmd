@@ -40,7 +40,10 @@ sigma <- matrix(c(900, 0,
                   0, 900), nrow = 2, byrow = TRUE)
 
 # sample from the bivariate normal distribution
-draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
+m1_time <- system.time({
+  draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
+})
+m1_time <- m1_time["elapsed"]
 
 naive_df <- data.frame(
   xi = draws[, 1],
@@ -124,12 +127,14 @@ $$\alpha(\mathbf{w}^{(t)}, \mathbf{w}^*) = \min\left(1,\, \frac{f_{\mathcal{N}_2
 # Selecting the scaling constants c2 and c3 for the proposal distributions 
 # in Method 2 and Method 3 to achieve comparable acceptance rates
 # Trial values manually adjusted, aiming for alpha = 0.35 for both methods
+library(mvtnorm)
 c2 <- 0.36   
 c3 <- 2.52  
 
 mu <- c(100, 100)
-sd_xy <- 30
+sigma <- matrix(c(30^2, 0, 0, 30^2), nrow = 2)
 var_v <- 1800
+sd_xy <- 30
 
 n_chains <- 5
 n_burnin <- 1000
@@ -138,7 +143,7 @@ total_steps <- n_burnin + n_sample
 
 # Original bivariate normal density (X and Y are independent)
 f_N2 <- function(z) {
-  dnorm(z[1], mean = mu[1], sd = sd_xy) * dnorm(z[2], mean = mu[2], sd = sd_xy)
+  dmvnorm(z, mean = mu, sigma = sigma)
 }
 
 # Method 2: Constrained MH using direct formula
@@ -218,11 +223,149 @@ for (m in seq_len(n_chains)) {
 ```
 
 
-For Method 2 and 3, each method initializes $5$ chains, and each chain has 1000 burn-in iterations and 1000 sampling iterations. To make their evaluation comparable, the scaling constants for the step size, $c_2$ and $c_3$, in Method 2 and 3 are chosen to achieve the same target acceptance rates, $\alpha \approx 0.35$, as suggested in @article_Roberts for two-dimensional proposals^[This theoretical optimal value $\alpha \approx 0.35$ relies on some regularity conditions like standard Gaussian target densities, which should be treated with caution in this setup.]. Instead of adapting $c_2$ and $c_3$ within each chain during the burn-in phase, they are manually selected via trial and error prior to running the final chains so that both methods achieve acceptance rates around $\alpha \approx 0.35$. Here, $c_2 =$ `r c2` and $c_3 =$ `r c3` are chosen.
+For Method 2 and 3, each method initializes $5$ chains, and each chain has 1000 burn-in iterations and 1000 sampling iterations. To make their evaluation comparable, the scaling constants for the step size, $c_2$ and $c_3$, in Method 2 and 3 are chosen to achieve the same target acceptance rates, $\alpha \approx 0.35$, as suggested in @article_Roberts for two-dimensional proposals^[This theoretical optimal value $\alpha \approx 0.35$ relies on some regularity conditions like standard Gaussian target densities, which should be treated with caution in this setup.]. Instead of adapting $c_2$ and $c_3$ within each chain during the burn-in phase, they are manually selected via trial and error prior to running the final chains so that both methods achieve expected acceptance rates around $\alpha \approx 0.35$. Here, $c_2 =$ `r c2` and $c_3 =$ `r c3` are chosen.
 
 The two parameters of interest are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$. Although sampling occurs in two dimensions on $(X_i, Y_i) \in \mathbb{R}^2$ subject to $X_i + Y_i > 300$, evaluation mainly focuses on the conditional expectation and variance of the one-dimensional sum $S_i = X_i + Y_i$, which makes the diagnostics more straightforward and easier to visualize using trace plots and density plots. Since $X_i$ and $Y_i$ are independent and have identical normal distributions ($\mu = 100$ and $\sigma = 30$), the true values of these parameters can be computed in a closed form. Given $(X_i+Y_i) \stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800)$, **THEOREM 22.2** from @Greene2003EconometricAnalysis uses the inverse Mills ratio $\lambda(\alpha)$ and $\delta(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(var_sum, 4)`, which provides clear accuracy benchmarks for evaluating the performance of the three sampling methods.
 
 ## Results
+
+```{r include=FALSE, warning=FALSE, message=FALSE}
+library(coda)
+# Method 2: running the constrained MH algorithm to sample (x_i, y_i) 
+m2_x_sample <-numeric(n_chains * n_sample)
+m2_y_sample <-numeric(n_chains * n_sample)
+m2_x_plus_y_sample <-numeric(n_chains * n_sample)
+num_accepts_m2 <- numeric(n_chains)
+
+# Manually chosen 5 initial states that satisfy the constraint X + Y > 300
+inits_m2_sampling <- list(
+  c(168, 150),
+  c(190, 119),
+  c(140, 190),
+  c(165, 165),
+  c(208, 100)
+)
+
+m2_time <- system.time({
+  for (m in seq_len(n_chains)) {
+  curr <- inits_m2_sampling[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m2)
+    
+    if (prop[1] + prop[2] > 300) {
+      alpha <- min(1, f_N2(prop) / f_N2(curr))
+      if (runif(1) < alpha) {
+        curr <- prop
+        if (t > n_burnin) accepts <- accepts + 1
+      } 
+    }
+    if (t > n_burnin) {
+        m2_x_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1]
+        m2_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[2]
+        m2_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1] + curr[2]
+    }
+    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 -> reject automatically
+  }
+  num_accepts_m2[m] <- accepts 
+}
+})
+
+m2_time <- m2_time["elapsed"]
+
+total_num_accept_m2 <- sum(num_accepts_m2)
+num_accepts_rate_m2 <- num_accepts_m2 / n_sample
+expected_accept_rate_m2 <- mean(num_accepts_rate_m2)
+```
+```{r include=FALSE, warning=FALSE, message=FALSE}
+m2_data <- data.frame(
+  chain = rep(c("chain1", "chain2", "chain3", "chain4", "chain5"),
+              each = n_sample),
+  x = m2_x_sample,
+  y = m2_y_sample,
+  x_plus_y = m2_x_plus_y_sample
+)
+```
+
+```{r include=FALSE, warning=FALSE, message=FALSE}
+# Method 3: running the unconstrained MH algorithm to sample (x_i, y_i) 
+m3_x_sample <-numeric(n_chains * n_sample)
+m3_y_sample <-numeric(n_chains * n_sample)
+m3_x_plus_y_sample <-numeric(n_chains * n_sample)
+num_accepts_m3 <- numeric(n_chains)
+
+# Manually chosen 5 initial states for U and V
+inits_m3_sampling <- list(
+  c(log(0.8), 0),
+  c(log(0.5), 40),
+  c(log(10), -40),
+  c(log(50), 20),
+  c(log(0.2), -20)
+)
+
+m3_time <- system.time({
+  for (m in seq_len(n_chains)) {
+  curr <- inits_m3_sampling[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m3)
+    alpha <- min(1, pi_w(prop) / pi_w(curr))
+    
+    if (runif(1) < alpha) {
+      curr <- prop
+      if (t > n_burnin) accepts <- accepts + 1}
+    if (t > n_burnin) {
+        m3_x_sample[(m-1)*n_sample + (t-n_burnin)] <- 
+          0.5 * (exp(curr[1])+300+curr[2])
+        m3_y_sample[(m-1)*n_sample + (t-n_burnin)] <- 
+          0.5 * (exp(curr[1])+300-curr[2])
+        m3_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- exp(curr[1]) + 300
+    }
+  }
+  num_accepts_m3[m] <- accepts 
+}})
+
+m3_time <- m3_time["elapsed"]
+
+total_num_accept_m3 <- sum(num_accepts_m3)
+num_accepts_rate_m3 <- num_accepts_m3 / n_sample
+expected_accept_rate_m3 <- mean(num_accepts_rate_m3)
+```
+```{r include=FALSE, warning=FALSE, message=FALSE}
+m3_data <- data.frame(
+  chain = rep(c("chain1", "chain2", "chain3", "chain4", "chain5"),
+              each = n_sample),
+  x = m3_x_sample,
+  y = m3_y_sample,
+  x_plus_y = m3_x_plus_y_sample
+)
+```
+
+```{r warning = FALSE, message = FALSE, include=FALSE}
+# Compute the ESS and R-hat for X + Y across all 5 chains for both methods
+# Build mcmc.list using X + Y samples across all 5 chains
+make_xplusy_mcmc <- function(df, n_chains = 5, n_sample = 1000) {
+  chains <- lapply(seq_len(n_chains), function(m) {
+    idx <- ((m - 1) * n_sample + 1):(m * n_sample)
+    mcmc(df$x_plus_y[idx])
+  })
+  mcmc.list(chains)
+}
+
+m2_sum_mcmc <- make_xplusy_mcmc(m2_data)
+m3_sum_mcmc <- make_xplusy_mcmc(m3_data)
+
+# Gelman-Rubin R-hat for X + Y
+rhat_xplusy_m2 <- gelman.diag(m2_sum_mcmc, autoburnin = FALSE)$psrf[1, "Point est."]
+rhat_xplusy_m3 <- gelman.diag(m3_sum_mcmc, autoburnin = FALSE)$psrf[1, "Point est."]
+
+# Total Effective Sample Size for X + Y (across all 5 chains)
+ess_xplusy_m2 <- effectiveSize(m2_sum_mcmc)
+ess_xplusy_m3 <- effectiveSize(m3_sum_mcmc)
+```
+
 
 ## Conclusions
 
@@ -312,7 +455,10 @@ sigma <- matrix(c(900, 0,
                   0, 900), nrow = 2, byrow = TRUE)
 
 # sample from the bivariate normal distribution
-draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
+m1_time <- system.time({
+  draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
+})
+m1_time <- m1_time["elapsed"]
 
 naive_df <- data.frame(
   xi = draws[, 1],
@@ -380,12 +526,14 @@ var_u <- eu_square - eu^2
 # Selecting the scaling constants c2 and c3 for the proposal distributions 
 # in Method 2 and Method 3 to achieve comparable acceptance rates
 # Trial values manually adjusted, aiming for alpha = 0.35 for both methods
+library(mvtnorm)
 c2 <- 0.36   
 c3 <- 2.52  
 
 mu <- c(100, 100)
-sd_xy <- 30
+sigma <- matrix(c(30^2, 0, 0, 30^2), nrow = 2)
 var_v <- 1800
+sd_xy <- 30
 
 n_chains <- 5
 n_burnin <- 1000
@@ -394,7 +542,7 @@ total_steps <- n_burnin + n_sample
 
 # Original bivariate normal density (X and Y are independent)
 f_N2 <- function(z) {
-  dnorm(z[1], mean = mu[1], sd = sd_xy) * dnorm(z[2], mean = mu[2], sd = sd_xy)
+  dmvnorm(z, mean = mu, sigma = sigma)
 }
 
 # Method 2: Constrained MH using direct formula
@@ -472,3 +620,140 @@ for (m in seq_len(n_chains)) {
   acc_m3[m] <- accepts / n_sample
 }
 ```
+
+```{r eval=FALSE}
+library(coda)
+# Method 2: running the constrained MH algorithm to sample (x_i, y_i) 
+m2_x_sample <-numeric(n_chains * n_sample)
+m2_y_sample <-numeric(n_chains * n_sample)
+m2_x_plus_y_sample <-numeric(n_chains * n_sample)
+num_accepts_m2 <- numeric(n_chains)
+
+# Manually chosen 5 initial states that satisfy the constraint X + Y > 300
+inits_m2_sampling <- list(
+  c(168, 150),
+  c(190, 119),
+  c(140, 190),
+  c(165, 165),
+  c(208, 100)
+)
+
+m2_time <- system.time({
+  for (m in seq_len(n_chains)) {
+  curr <- inits_m2_sampling[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m2)
+    
+    # Numerator: f_{N2}(z*) * I(x* + y* > 300)
+    if (prop[1] + prop[2] > 300) {
+      alpha <- min(1, f_N2(prop) / f_N2(curr))
+      if (runif(1) < alpha) {
+        curr <- prop
+        if (t > n_burnin) accepts <- accepts + 1
+      } 
+    }
+    if (t > n_burnin) {
+        m2_x_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1]
+        m2_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[2]
+        m2_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1] + curr[2]
+    }
+    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 -> reject automatically
+  }
+  num_accepts_m2[m] <- accepts 
+}
+})
+
+m2_time <- m2_time["elapsed"]
+
+total_num_accept <- sum(num_accepts_m2)
+num_accepts_rate_m2 <- num_accepts_m2 / n_sample
+expected_accept_rate_m2 <- mean(num_accepts_rate_m2)
+```
+```{r eval=FALSE}
+m2_data <- data.frame(
+  chain = rep(c("chain1", "chain2", "chain3", "chain4", "chain5"),
+              each = n_sample),
+  x = m2_x_sample,
+  y = m2_y_sample,
+  x_plus_y = m2_x_plus_y_sample
+)
+```
+
+```{r eval=FALSE}
+# Method 3: running the unconstrained MH algorithm to sample (x_i, y_i) 
+m3_x_sample <-numeric(n_chains * n_sample)
+m3_y_sample <-numeric(n_chains * n_sample)
+m3_x_plus_y_sample <-numeric(n_chains * n_sample)
+num_accepts_m3 <- numeric(n_chains)
+
+# Manually chosen 5 initial states for U and V
+inits_m3_sampling <- list(
+  c(log(0.8), 0),
+  c(log(0.5), 40),
+  c(log(10), -40),
+  c(log(50), 20),
+  c(log(0.2), -20)
+)
+
+m3_time <- system.time({
+  for (m in seq_len(n_chains)) {
+  curr <- inits_m3_sampling[[m]]
+  accepts <- 0
+  
+  for (t in seq_len(total_steps)) {
+    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m3)
+    alpha <- min(1, pi_w(prop) / pi_w(curr))
+    
+    if (runif(1) < alpha) {
+      curr <- prop
+      if (t > n_burnin) accepts <- accepts + 1}
+    if (t > n_burnin) {
+        m3_x_sample[(m-1)*n_sample + (t-n_burnin)] <- 
+          0.5 * (exp(curr[1])+300+curr[2])
+        m3_y_sample[(m-1)*n_sample + (t-n_burnin)] <- 
+          0.5 * (exp(curr[1])+300-curr[2])
+        m3_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- exp(curr[1]) + 300
+    }
+  }
+  num_accepts_m3[m] <- accepts 
+}})
+
+m3_time <- m3_time["elapsed"]
+
+total_num_accept_m3 <- sum(num_accepts_m3)
+num_accepts_rate_m3 <- num_accepts_m3 / n_sample
+expected_accept_rate_m3 <- mean(num_accepts_rate_m3)
+```
+```{r eval=FALSE}
+m3_data <- data.frame(
+  chain = rep(c("chain1", "chain2", "chain3", "chain4", "chain5"),
+              each = n_sample),
+  x = m3_x_sample,
+  y = m3_y_sample,
+  x_plus_y = m3_x_plus_y_sample
+)
+```
+
+```{r eval=FALSE}
+# Compute the ESS and R-hat for X + Y across all 5 chains for both methods
+# Build mcmc.list using X + Y samples across all 5 chains
+make_xplusy_mcmc <- function(df, n_chains = 5, n_sample = 1000) {
+  chains <- lapply(seq_len(n_chains), function(m) {
+    idx <- ((m - 1) * n_sample + 1):(m * n_sample)
+    mcmc(df$x_plus_y[idx])
+  })
+  mcmc.list(chains)
+}
+
+m2_sum_mcmc <- make_xplusy_mcmc(m2_data)
+m3_sum_mcmc <- make_xplusy_mcmc(m3_data)
+
+# Gelman-Rubin R-hat for X + Y
+rhat_xplusy_m2 <- gelman.diag(m2_sum_mcmc, autoburnin = FALSE)$psrf[1, "Point est."]
+rhat_xplusy_m3 <- gelman.diag(m3_sum_mcmc, autoburnin = FALSE)$psrf[1, "Point est."]
+
+# Total Effective Sample Size for X + Y (across all 5 chains)
+ess_xplusy_m2 <- effectiveSize(m2_sum_mcmc)
+ess_xplusy_m3 <- effectiveSize(m3_sum_mcmc)
