@@ -9,6 +9,8 @@ output:
 geometry: "top=1in, bottom=1in, left=1in, right=1in"
 fontsize: 11pt
 bibliography: reference.bib
+header-includes:
+  - \usepackage[justification=justified, singlelinecheck=false]{caption}
 ---
 
 ## Abstract
@@ -225,11 +227,12 @@ for (m in seq_len(n_chains)) {
 
 For Method 2 and 3, each method initializes $5$ chains, and each chain has 1000 burn-in iterations and 1000 sampling iterations. To make their evaluation comparable, the scaling constants for the step size, $c_2$ and $c_3$, in Method 2 and 3 are chosen to achieve the same target acceptance rates, $\alpha \approx 0.35$, as suggested in @article_Roberts for two-dimensional proposals^[This theoretical optimal value $\alpha \approx 0.35$ relies on some regularity conditions like standard Gaussian target densities, which should be treated with caution in this setup.]. Instead of adapting $c_2$ and $c_3$ within each chain during the burn-in phase, they are manually selected via trial and error prior to running the final chains so that both methods achieve expected acceptance rates around $\alpha \approx 0.35$. Here, $c_2 =$ `r c2` and $c_3 =$ `r c3` are chosen.
 
-The two parameters of interest are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$. Although sampling occurs in two dimensions on $(X_i, Y_i) \in \mathbb{R}^2$ subject to $X_i + Y_i > 300$, evaluation mainly focuses on the conditional expectation and variance of the one-dimensional sum $S_i = X_i + Y_i$, which makes the diagnostics more straightforward and easier to visualize using trace plots and density plots. Since $X_i$ and $Y_i$ are independent and have identical normal distributions ($\mu = 100$ and $\sigma = 30$), the true values of these parameters can be computed in a closed form. Given $(X_i+Y_i) \stackrel{\text{iid}}{\sim}\mathcal{N}(200, 1800)$, **THEOREM 22.2** from @Greene2003EconometricAnalysis uses the inverse Mills ratio $\lambda(\alpha)$ and $\delta(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(var_sum, 4)`, which provides clear accuracy benchmarks for evaluating the performance of the three sampling methods.
+The two parameters of interest are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$. Although sampling occurs in two dimensions on $(X_i, Y_i) \in \mathbb{R}^2$ subject to $X_i + Y_i > 300$, evaluation mainly focuses on the conditional expectation and variance of the one-dimensional sum $S_i = X_i + Y_i$, which makes the diagnostics more straightforward and easier to visualize using trace plots and density plots. **THEOREM 22.2** from @Greene2003EconometricAnalysis uses the inverse Mills ratio $\lambda(\alpha)$ and $\delta(\alpha)$ to find the expectation and variance^[The mathematical details of the calculations for these parameters are provided in Appendix B.]. The true values of the parameters are $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(mu_sum, 4)` and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]=$ `r round(var_sum, 4)`, which provides clear accuracy benchmarks for evaluating the performance of the three sampling methods.
 
 ## Results
 
 ```{r include=FALSE, warning=FALSE, message=FALSE}
+set.seed(535)
 library(coda)
 # Method 2: running the constrained MH algorithm to sample (x_i, y_i) 
 m2_x_sample <-numeric(n_chains * n_sample)
@@ -290,6 +293,7 @@ m2_data <- data.frame(
 
 ```{r include=FALSE, warning=FALSE, message=FALSE}
 # Method 3: running the unconstrained MH algorithm to sample (x_i, y_i) 
+set.seed(535)
 m3_x_sample <-numeric(n_chains * n_sample)
 m3_y_sample <-numeric(n_chains * n_sample)
 m3_x_plus_y_sample <-numeric(n_chains * n_sample)
@@ -366,6 +370,78 @@ ess_xplusy_m2 <- effectiveSize(m2_sum_mcmc)
 ess_xplusy_m3 <- effectiveSize(m3_sum_mcmc)
 ```
 
+Table 1 and Table 2 below present the summary of the computational efficiency, convergence diagnostics, and estimation accuracy for the three sampling methods^[For Method 1, the ESS is equal to $N_{\text{accept}}$; the ESS for Methods 2 and 3 are calculated across all 5 chains ($N_{\text{total}}=5000$) for the sum $X_i + Y_i$.]. After targeting the same theoretical acceptance rate $\alpha \approx 0.35$ for both Method 2 and Method 3, the empirical acceptance rates are both very close to $0.35$. The unconstrained MH algorithm with parameter transformation (Method 3) achieves the highest effective sample size (ESS) and the highest ESS per second, indicating that it is more efficient, even though its runtime is slightly longer than Method 2. The Gelman-Rubin diagnostic $\hat{R}$ for both Method 2 and Method 3 is very close to 1, suggesting good convergence across chains. All three methods provide estimates for $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ that are reasonably close to the true values `r round(mu_sum, 4)`, with Method 2 yielding the most accurate estimates. Method 2 also gives the most accurate estimates for $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$, while the other two methods yield less accurate estimates for the variance.
+
+: Summary of computational efficiency and convergence diagnostics for the three methods.
+
+|Method|$N_{\text{total}}$|$N_{\text{accept}}$|ESS|Runtime (sec)|ESS/sec|$\hat{R}$|
+|--------|------|------|------|-----------|-----------|----------|
+|Method 1|5000|`r naive_accept`|`r naive_accept`|`r m1_time`|N/A|N/A|
+|Method 2|5000|`r total_num_accept_m2`|`r round(ess_xplusy_m2, 0)`|`r round(m2_time, 4)`|`r round(ess_xplusy_m2/m2_time, 4)`|`r rhat_xplusy_m2`|
+|Method 3|5000|`r total_num_accept_m3`|`r round(ess_xplusy_m3, 0)`|`r round(m3_time, 4)`|`r round(ess_xplusy_m3/m3_time, 4)`|`r rhat_xplusy_m3`|
+
+: Summary of the estimation accuracy for the two parameters of interest, $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$, across the three sampling methods.
+
+|Parameter of Interest|True Value|Method 1 Estimates|Method 2 Estimates|Method 3 Estimates|
+|--------------------------|----------|------------------|------------------|------------------|
+|$\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$|`r round(mu_sum, 4)`|`r round(naive_mean_si,4)`|`r round(mean(m2_x_plus_y_sample),4)`|`r round(mean(m3_x_plus_y_sample),4)`|
+|$\text{Var}[X_i+Y_i|X_i+Y_i > 300]$|`r round(var_sum, 4)`|`r round(naive_var_si,4)`|`r round(var(m2_x_plus_y_sample),4)`|`r round(var(m3_x_plus_y_sample),4)`|
+
+Figure \@ref(fig:trace-plot) and Figure \@ref(fig:density-plot) show the trace plots and density plots of $X_i + Y_i$ for Methods 2 and 3 across all 5 chains. The trace plots indicate that both methods converge and mix well, while Method 3 (unconstrained MH with parameter transformation) shows slightly better mixing and is slightly more stationary because its lines move more frequently up and down across the parameter space and fluctuate around a more stationary vertical spread, which is consistent with smoother movement in the unconstrained $(U, V)$ space without boundary rejections and aligns with its higher ESS and lower $\hat{R}$. The density plots show that the distributions of $X_i + Y_i$ from both methods are similar, with Method 2 having a slightly larger chain-to-chain variability near the peak, which aligns with its and higher $\hat{R}$ compared to Method 3. Figure A1 in Appendix C shows the normalized density heatmaps of $(X_i,Y_i)$ pairs for additional reference.
+
+```{r include=FALSE, warning=FALSE, message=FALSE}
+# create the trace and density plots
+trace_density_plot_df <- bind_rows(
+  m2_data %>% mutate(method = 
+                       "Method 2: Constrained MH"),
+  m3_data %>% mutate(method = 
+                       "Method 3: Unconstrained MH with Parameter Transformation")
+) %>% mutate(iteration = rep(1:n_sample, times = n_chains * 2))
+
+density_plot <- ggplot(trace_density_plot_df, aes(x = x_plus_y, color = chain)) +
+  geom_line(stat = "density", size = 0.6) +
+  facet_wrap(~method, nrow = 1) +
+  labs(
+    title = "Density Plots of X + Y for Method 2 and Method 3 Across 5 Chains",
+    x = expression(X[i] + Y[i]),
+    y = "Density",
+    color = "Chain"
+  ) +
+  theme_linedraw() +
+  theme(legend.position = "bottom")+
+  theme(strip.text = element_text(size = 7))
+ggsave(
+  filename = "visualizations/density_plot.png",
+  plot = density_plot
+)
+
+trace_plot <- ggplot(trace_density_plot_df, aes(x = iteration, y = x_plus_y, color = chain)) +
+  geom_line(size = 0.6) +
+  facet_wrap(~method, nrow = 1) +
+  labs(
+    title = "Trace Plots of X + Y for Method 2 and Method 3", 
+    subtitle = "Over 1,000 Sampling Iterations Across 5 Chains",
+    x = "Iteration",
+    y = expression(X[i] + Y[i]),
+    color = "Chain"
+  ) +
+  theme_linedraw() +
+  ylim(250, 450) +
+  theme(legend.position = "bottom")+
+  theme(strip.text = element_text(size = 7))
+ggsave(
+  filename = "visualizations/trace_plot.png",
+  plot = trace_plot
+)
+```
+
+```{r trace-plot, fig.cap="The trace plots of X + Y for Method 2 and Method 3 over 1,000 sampling iterations across 5 chains.", echo=FALSE}
+trace_plot
+```
+
+```{r density-plot, fig.cap="The density plots of X + Y for Method 2 and Method 3 across 5 chains.", echo=FALSE}
+density_plot
+```
 
 ## Conclusions
 
@@ -425,11 +501,138 @@ This gives the Jacobian adjustment term for the transformed density. Therefore, 
 $$\pi_w(\mathbf{w}) = \pi_z\big(f^{-1}(\mathbf{w})\big)\left\vert{}\det J_{f^{-1}}(\mathbf{w})\right\vert{}.$$
 Since $\pi_z(\mathbf{z}) \propto f_{\mathcal{N}_2}(\mathbf{z}; \boldsymbol{\mu}, \boldsymbol{\Sigma})\mathbb{I}(x + y > 300)$ and $\mathbb{I}\big(x(u, v) + y(u, v) > 300\big) = 1$ for all $(u, v)^T \in \mathbb{R}^2$ under this transformation, the transformed density can be simplified as:
 $$\pi_w(\mathbf{w}) \propto f_{\mathcal{N}_2}\left(f^{-1}(\mathbf{w}); \boldsymbol{\mu}, \boldsymbol{\Sigma}\right) \cdot \frac{1}{2}e^u,$$
-where $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$ is the same as the original setup.
+where $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$ are the same as the original setup.
 
 \newpage
 
 ## Appendix C (Additional Figures)
+
+```{r include=FALSE, warning=FALSE, message=FALSE}
+# create the bivariate density heatmaps of (X, Y) across chains and methods
+heatmap_df <- trace_density_plot_df %>%
+  mutate(
+    method = fct_recode(
+      factor(method),
+      "Method 2" = "Method 2: Constrained MH",
+      "Method 3" = "Method 3: Unconstrained MH with Parameter Transformation"
+    )
+  )
+
+xy_density_heatmap_plot <- ggplot(heatmap_df, aes(x = x, y = y)) +
+  stat_density_2d_filled(
+    aes(fill = after_stat(level)),
+    contour_var = "ndensity",
+    bins = 8
+  ) +
+  geom_abline(
+    intercept = 300,
+    slope = -1,
+    color = "red",
+    linetype = "dashed",
+    linewidth = 0.5
+  ) +
+  facet_grid(rows = vars(method), cols = vars(chain)) +
+  coord_equal(xlim = c(90, 240), ylim = c(90, 240)) +
+  labs(
+    title = "2D Density Heatmaps of (X, Y) Pairs Across 5 Chains For Each Methods",
+    subtitle = "Red dashed line shows the truncation boundary X + Y = 300",
+    x = expression(X[i]),
+    y = expression(Y[i]),
+    fill = "Normalized Density",
+    caption = paste("Figure A1: The 2D normalized density heatmaps of (X, Y) pairs across 5 chains for each method.\n", "Note: The density is normalized to the range [0, 1] for each chain and method.")
+  ) +
+  theme_classic() +
+  theme(
+    strip.text = element_text(size = 8),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
+    axis.text.y = element_text(size = 7),
+    legend.position = "bottom"
+  )
+ggsave(
+  filename = "visualizations/xy_density_heatmap_plot.png",
+  plot = xy_density_heatmap_plot)
+```
+
+```{r echo=FALSE}
+xy_density_heatmap_plot
+```
+
+```{r warning=FALSE, message=FALSE, include=FALSE}
+# drawing the cumulative estimates plot
+ref_lines_df <- tibble(
+  statistic = factor(
+    c("Cumulative Mean", "Cumulative Variance"),
+    levels = c("Cumulative Mean", "Cumulative Variance")
+  ),
+  true_val = c(mu_sum, var_sum)
+)
+
+cum_mean_var_df <- trace_density_plot_df %>%
+  group_by(method, chain) %>%
+  arrange(iteration, .by_group = TRUE) %>%
+  mutate(
+    cum_mean = cummean(x_plus_y),
+    cum_var  = c(
+      NA_real_,
+      sapply(2:n(), function(k) var(x_plus_y[1:k], na.rm = TRUE))
+    )
+  ) %>%
+  ungroup() %>%
+  pivot_longer(
+    cols = c(cum_mean, cum_var),
+    names_to = "statistic",
+    values_to = "estimate"
+  ) %>%
+  mutate(
+    statistic = factor(
+      statistic,
+      levels = c("cum_mean", "cum_var"),
+      labels = c("Cumulative Mean", "Cumulative Variance")
+    )
+  )
+
+estimates_over_ite_plot <- ggplot(
+  cum_mean_var_df,
+  aes(x = iteration, y = estimate, color = chain)
+) +
+  geom_line(linewidth = 0.6, na.rm = TRUE) +
+  geom_hline(
+    data = ref_lines_df,
+    aes(yintercept = true_val),
+    linetype = "dashed",
+    color = "red",
+    linewidth = 0.5
+  ) +
+  facet_grid(
+    rows = vars(statistic),
+    cols = vars(method),
+    scales = "free_y"
+  ) +
+  labs(
+    title = "Cumulative Estimates of the Conditional Mean and Variance",
+    subtitle = "Across 5 Chains for Method 2 and Method 3",
+    caption = paste("Figure A2: The cumulative estimates of ", 
+                    "the conditional mean and variance across 5 chains\n", 
+                    "for Method 2 and Method 3."),
+    x = "Iteration",
+    y = "Cumulative Estimates",
+    color = "Chain"
+  ) +
+  theme_linedraw() +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(size = 8),
+    plot.caption = element_text(hjust = 0)
+  )
+ggsave(
+  filename = "visualizations/estimates_over_ite_plot.png",
+  plot = estimates_over_ite_plot
+)
+```
+
+```{r echo=FALSE}
+estimates_over_ite_plot
+```
 
 \newpage
 
@@ -573,7 +776,8 @@ for (m in seq_len(n_chains)) {
         if (t > n_burnin) accepts <- accepts + 1
       }
     }
-    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 -> reject automatically
+    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0
+    # -> reject automatically
   }
   acc_m2[m] <- accepts / n_sample
 }
@@ -624,6 +828,7 @@ for (m in seq_len(n_chains)) {
 ```{r eval=FALSE}
 library(coda)
 # Method 2: running the constrained MH algorithm to sample (x_i, y_i) 
+set.seed(535)
 m2_x_sample <-numeric(n_chains * n_sample)
 m2_y_sample <-numeric(n_chains * n_sample)
 m2_x_plus_y_sample <-numeric(n_chains * n_sample)
@@ -659,7 +864,8 @@ m2_time <- system.time({
         m2_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[2]
         m2_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1] + curr[2]
     }
-    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 -> reject automatically
+    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 
+    # -> reject automatically
   }
   num_accepts_m2[m] <- accepts 
 }
@@ -683,6 +889,7 @@ m2_data <- data.frame(
 
 ```{r eval=FALSE}
 # Method 3: running the unconstrained MH algorithm to sample (x_i, y_i) 
+set.seed(535)
 m3_x_sample <-numeric(n_chains * n_sample)
 m3_y_sample <-numeric(n_chains * n_sample)
 m3_x_plus_y_sample <-numeric(n_chains * n_sample)
@@ -751,9 +958,181 @@ m2_sum_mcmc <- make_xplusy_mcmc(m2_data)
 m3_sum_mcmc <- make_xplusy_mcmc(m3_data)
 
 # Gelman-Rubin R-hat for X + Y
-rhat_xplusy_m2 <- gelman.diag(m2_sum_mcmc, autoburnin = FALSE)$psrf[1, "Point est."]
-rhat_xplusy_m3 <- gelman.diag(m3_sum_mcmc, autoburnin = FALSE)$psrf[1, "Point est."]
+rhat_xplusy_m2 <- gelman.diag(m2_sum_mcmc, 
+                              autoburnin = FALSE)$psrf[1, "Point est."]
+rhat_xplusy_m3 <- gelman.diag(m3_sum_mcmc, 
+                              autoburnin = FALSE)$psrf[1, "Point est."]
 
 # Total Effective Sample Size for X + Y (across all 5 chains)
 ess_xplusy_m2 <- effectiveSize(m2_sum_mcmc)
 ess_xplusy_m3 <- effectiveSize(m3_sum_mcmc)
+```
+
+```{r eval=FALSE}
+# create the trace and density plots
+trace_density_plot_df <- bind_rows(
+  m2_data %>% mutate(method = 
+                       "Method 2: Constrained MH"),
+  m3_data %>% mutate(method = 
+                       "Method 3: Unconstrained MH with Parameter Transformation")
+) %>% mutate(iteration = rep(1:n_sample, times = n_chains * 2))
+
+density_plot <- ggplot(trace_density_plot_df, aes(x = x_plus_y, color = chain)) +
+  geom_line(stat = "density", size = 0.6) +
+  facet_wrap(~method, nrow = 1) +
+  labs(
+    title = "Density Plots of X + Y for Method 2 and Method 3 Across 5 Chains",
+    x = expression(X[i] + Y[i]),
+    y = "Density",
+    color = "Chain"
+  ) +
+  theme_linedraw() +
+  theme(legend.position = "bottom")+
+  theme(strip.text = element_text(size = 8))
+ggsave(
+  filename = "visualizations/density_plot.png",
+  plot = density_plot
+)
+
+trace_plot <- ggplot(trace_density_plot_df, aes(x = iteration, 
+                                                y = x_plus_y, color = chain)) +
+  geom_line(size = 0.6) +
+  facet_wrap(~method, nrow = 1) +
+  labs(
+    title = "Trace Plots of X + Y for Method 2 and Method 3", 
+    subtitle = "Over 1,000 Sampling Iterations Across 5 Chains",
+    x = "Iteration",
+    y = expression(X[i] + Y[i]),
+    color = "Chain"
+  ) +
+  theme_linedraw() +
+  ylim(250, 450) +
+  theme(legend.position = "bottom")+
+  theme(strip.text = element_text(size = 8))
+ggsave(
+  filename = "visualizations/trace_plot.png",
+  plot = trace_plot
+)
+```
+
+```{r eval=FALSE}
+# create the bivariate density heatmaps of (X, Y) across chains and methods
+heatmap_df <- trace_density_plot_df %>%
+  mutate(
+    method = fct_recode(
+      factor(method),
+      "Method 2" = "Method 2: Constrained MH",
+      "Method 3" = "Method 3: Unconstrained MH with Parameter Transformation"
+    )
+  )
+
+xy_density_heatmap_plot <- ggplot(heatmap_df, aes(x = x, y = y)) +
+  stat_density_2d_filled(
+    aes(fill = after_stat(level)),
+    contour_var = "ndensity",
+    bins = 8
+  ) +
+  geom_abline(
+    intercept = 300,
+    slope = -1,
+    color = "red",
+    linetype = "dashed",
+    linewidth = 0.5
+  ) +
+  facet_grid(rows = vars(method), cols = vars(chain)) +
+  coord_equal(xlim = c(90, 240), ylim = c(90, 240)) +
+  labs(
+    title = "2D Density Heatmaps of (X, Y) Pairs Across 5 Chains For Each Methods",
+    subtitle = "Red dashed line shows the truncation boundary X + Y = 300",
+    x = expression(X[i]),
+    y = expression(Y[i]),
+    fill = "Normalized Density",
+    caption = paste("Figure A1: The 2D normalized density heatmaps of (X, Y)", 
+                    "pairs across 5 chains for each method.\n", 
+                    "Note: The density is normalized to the range [0, 1]", 
+                    "for each chain and method.")
+  ) +
+  theme_classic() +
+  theme(
+    strip.text = element_text(size = 8),
+    axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
+    axis.text.y = element_text(size = 7),
+    legend.position = "bottom"
+  )
+ggsave(
+  filename = "visualizations/xy_density_heatmap_plot.png",
+  plot = xy_density_heatmap_plot)
+```
+
+```{r eval=FALSE}
+# drawing the cumulative estimates plot
+ref_lines_df <- tibble(
+  statistic = factor(
+    c("Cumulative Mean", "Cumulative Variance"),
+    levels = c("Cumulative Mean", "Cumulative Variance")
+  ),
+  true_val = c(mu_sum, var_sum)
+)
+
+cum_mean_var_df <- trace_density_plot_df %>%
+  group_by(method, chain) %>%
+  arrange(iteration, .by_group = TRUE) %>%
+  mutate(
+    cum_mean = cummean(x_plus_y),
+    cum_var  = c(
+      NA_real_,
+      sapply(2:n(), function(k) var(x_plus_y[1:k], na.rm = TRUE))
+    )
+  ) %>%
+  ungroup() %>%
+  pivot_longer(
+    cols = c(cum_mean, cum_var),
+    names_to = "statistic",
+    values_to = "estimate"
+  ) %>%
+  mutate(
+    statistic = factor(
+      statistic,
+      levels = c("cum_mean", "cum_var"),
+      labels = c("Cumulative Mean", "Cumulative Variance")
+    )
+  )
+
+estimates_over_ite_plot <- ggplot(
+  cum_mean_var_df,
+  aes(x = iteration, y = estimate, color = chain)
+) +
+  geom_line(linewidth = 0.6, na.rm = TRUE) +
+  geom_hline(
+    data = ref_lines_df,
+    aes(yintercept = true_val),
+    linetype = "dashed",
+    color = "red",
+    linewidth = 0.5
+  ) +
+  facet_grid(
+    rows = vars(statistic),
+    cols = vars(method),
+    scales = "free_y"
+  ) +
+  labs(
+    title = "Cumulative Estimates of the Conditional Mean and Variance",
+    subtitle = "Across 5 Chains for Method 2 and Method 3",
+    caption = paste("Figure A2: The cumulative estimates of ", 
+                    "the conditional mean and variance across 5 chains\n", 
+                    "for Method 2 and Method 3."),
+    x = "Iteration",
+    y = "Cumulative Estimates",
+    color = "Chain"
+  ) +
+  theme_linedraw() +
+  theme(
+    legend.position = "bottom",
+    strip.text = element_text(size = 8),
+    plot.caption = element_text(hjust = 0)
+  )
+ggsave(
+  filename = "visualizations/estimates_over_ite_plot.png",
+  plot = estimates_over_ite_plot
+)
+```
