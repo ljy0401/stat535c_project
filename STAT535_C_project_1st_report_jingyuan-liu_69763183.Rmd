@@ -15,11 +15,13 @@ header-includes:
 
 ## Abstract
 
+Sampling from truncated multivariate normal is challenging due to the low acceptance rates. This project compares the constrained Metropolis-Hastings (MH), and an unconstrained MH algorithm with Jacobian-adjusted parameter transformation with the naive rejection sampling as baseline, for sampling from a bivariate normal distribution: $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i > 300$. This project evaluates the three methods in terms of computational efficiency and convergence diagnostics using diagnostic measures and visualizations, such as effective sample size (ESS), Gelman-Rubin diagnostic $\hat{R}$, ESS/sec, trace plots, and density plots. It also compares the estimation accuracy for estimating $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$. The results show that the unconstrained MH algorithm with parameter transformation achieves higher ESS and ESS/sec, indicating better efficiency, while the constrained MH algorithm provides the most accurate estimates for both parameters of interest.
+
 ## Introduction
 
 Sampling from truncated multivariate normal (tMVN) with constraints is commonly seen in constrained Bayesian statistics and many other applied fields such as econometrics, nuclear physics, and machine learning. It can also be used to model extreme events under rare conditions [@maatouk2026truncated; @cao2024scalable]. However, the sampling of tMVN is still challenging due to the truncation and low acceptance rates. @cao2024scalable claim that the acceptance rate rapidly decreases as the boundary moves further into the tail or as the dimension increases. 
 
-This project focuses on a two-dimensional setting with a strict linear truncation constraint that is far from the mean to simulate a rare event. The setup of this project was originally inspired by Figure 1 from a recent paper by @hum2026berksons. Specifically, let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i > 300$, which represents a low-probability event in the tail of the distribution. The goal is to sample from the truncated bivariate normal distribution with this constraint. This project compares three approaches: naive rejection sampling, constrained Metropolis-Hastings (MH), and an unconstrained MH algorithm with Jacobian-adjusted parameter transformation in terms of computational efficiency, convergence diagnostics, and estimation accuracy. Appendices A to D provide the GitHub link and software packages, additional mathematical derivations, supplementary figures, and code implementation for this project.
+This project focuses on a two-dimensional setting with a strict linear truncation constraint that is far from the mean to simulate a rare event. The setup of this project was originally inspired by Figure 1 from a recent paper by @hum2026berksons. Specifically, let $(X_i,Y_i)\stackrel{\text{iid}}{\sim}\mathcal{N}_2(\boldsymbol{\mu}, \mathbf{\Sigma})$ with independent components, mean vector $\boldsymbol{\mu} = (100, 100)$ and covariance matrix $\mathbf{\Sigma} = \text{diag}(30^2, 30^2)$. The linear constraint is defined as $X_i + Y_i > 300$, which represents a low-probability event in the tail of the distribution. The goal is to sample from the truncated bivariate normal distribution with this constraint. This project compares three approaches: naive rejection sampling as baseline, constrained Metropolis-Hastings (MH), and an unconstrained MH algorithm with Jacobian-adjusted parameter transformation in terms of computational efficiency, convergence diagnostics, and estimation accuracy. Appendices A to D provide the GitHub link and software packages, additional mathematical derivations, supplementary figures, and code implementation for this project.
 
 ## Methods
 
@@ -370,7 +372,7 @@ ess_xplusy_m2 <- effectiveSize(m2_sum_mcmc)
 ess_xplusy_m3 <- effectiveSize(m3_sum_mcmc)
 ```
 
-Table 1 and Table 2 below present the summary of the computational efficiency, convergence diagnostics, and estimation accuracy for the three sampling methods^[For Method 1, the ESS is equal to $N_{\text{accept}}$; the ESS for Methods 2 and 3 are calculated across all 5 chains ($N_{\text{total}}=5000$) for the sum $X_i + Y_i$.]. After targeting the same theoretical acceptance rate $\alpha \approx 0.35$ for both Method 2 and Method 3, the empirical acceptance rates are both very close to $0.35$. The unconstrained MH algorithm with parameter transformation (Method 3) achieves the highest effective sample size (ESS) and the highest ESS per second, indicating that it is more efficient, even though its runtime is slightly longer than Method 2. The Gelman-Rubin diagnostic $\hat{R}$ for both Method 2 and Method 3 is very close to 1, suggesting good convergence across chains. All three methods provide estimates for $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ that are reasonably close to the true values `r round(mu_sum, 4)`, with Method 2 yielding the most accurate estimates. Method 2 also gives the most accurate estimates for $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$, while the other two methods yield less accurate estimates for the variance.
+Table 1 and Table 2 below present the summary of the computational efficiency, convergence diagnostics, and estimation accuracy for the three sampling methods^[For Method 1, the ESS is equal to $N_{\text{accept}}$; the ESS for Methods 2 and 3 are calculated across all 5 chains ($N_{\text{total}}=5000$) for the sum $X_i + Y_i$.]. After targeting the same theoretical acceptance rate $\alpha \approx 0.35$ for both Method 2 and Method 3, the empirical acceptance rates are both very close to $0.35$. The unconstrained MH algorithm with parameter transformation (Method 3) achieves higher effective sample size (ESS) and higher ESS per second, indicating that it is more efficient, even though its runtime is slightly longer than Method 2. The Gelman-Rubin diagnostic $\hat{R}$ for both Method 2 and Method 3 is very close to 1, suggesting good convergence across chains. All three methods provide estimates for $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ that are reasonably close to the true values `r round(mu_sum, 4)`, with Method 2 yielding the most accurate estimates. Method 2 also gives the most accurate estimates for $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$, while the other two methods yield slightly less accurate estimates for the variance.
 
 : Summary of computational efficiency and convergence diagnostics for the three methods.
 
@@ -387,7 +389,7 @@ Table 1 and Table 2 below present the summary of the computational efficiency, c
 |$\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$|`r round(mu_sum, 4)`|`r round(naive_mean_si,4)`|`r round(mean(m2_x_plus_y_sample),4)`|`r round(mean(m3_x_plus_y_sample),4)`|
 |$\text{Var}[X_i+Y_i|X_i+Y_i > 300]$|`r round(var_sum, 4)`|`r round(naive_var_si,4)`|`r round(var(m2_x_plus_y_sample),4)`|`r round(var(m3_x_plus_y_sample),4)`|
 
-Figure \@ref(fig:trace-plot) and Figure \@ref(fig:density-plot) show the trace plots and density plots of $X_i + Y_i$ for Methods 2 and 3 across all 5 chains. The trace plots indicate that both methods converge and mix well, while Method 3 (unconstrained MH with parameter transformation) shows slightly better mixing and is slightly more stationary because its lines move more frequently up and down across the parameter space and fluctuate around a more stationary vertical spread, which is consistent with smoother movement in the unconstrained $(U, V)$ space without boundary rejections and aligns with its higher ESS and lower $\hat{R}$. The density plots show that the distributions of $X_i + Y_i$ from both methods are similar, with Method 2 having a slightly larger chain-to-chain variability near the peak, which aligns with its and higher $\hat{R}$ compared to Method 3. Figure A1 in Appendix C shows the normalized density heatmaps of $(X_i,Y_i)$ pairs for additional reference.
+Figure \@ref(fig:trace-plot) and Figure \@ref(fig:density-plot) show the trace plots and density plots of $X_i + Y_i$ for Methods 2 and 3 across all 5 chains. The trace plots indicate that both methods converge and mix well, while Method 3 (unconstrained MH with parameter transformation) shows slightly better mixing and is slightly more stationary because its lines move more frequently up and down across the parameter space and fluctuate around a more stationary vertical spread, which is consistent with smoother movement in the unconstrained $(U, V)$ space without boundary rejections and aligns with its higher ESS and lower $\hat{R}$. The density plots show that the distributions of $X_i + Y_i$ from both methods are similar, with Method 2 having a slightly larger chain-to-chain variability near the peak, which aligns with its higher $\hat{R}$ compared to Method 3. Figure A1 in Appendix C shows the normalized density heatmaps of $(X_i,Y_i)$ pairs for additional reference. Figure A2 in Appendix C shows the Monte Carlo estimates of $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$ and $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$ over the sampling iterations for Methods 2 and 3, which further confirms the results above.
 
 ```{r include=FALSE, warning=FALSE, message=FALSE}
 # create the trace and density plots
@@ -435,9 +437,13 @@ ggsave(
 )
 ```
 
+\newpage
+
 ```{r trace-plot, fig.cap="The trace plots of X + Y for Method 2 and Method 3 over 1,000 sampling iterations across 5 chains.", echo=FALSE}
 trace_plot
 ```
+
+\newpage
 
 ```{r density-plot, fig.cap="The density plots of X + Y for Method 2 and Method 3 across 5 chains.", echo=FALSE}
 density_plot
@@ -445,9 +451,9 @@ density_plot
 
 ## Conclusions
 
-### Limitations
+In conclusion, the unconstrained MH algorithm with Jacobian-adjusted parameter transformation (Method 3) achieves larger ESS and ESS/sec, indicating better computational efficiency, compared to the constrained MH algorithm (Method 2), though the difference between these methods is not substantial. Both Method 2 and Method 3 mix very well and converge to a common distribution, indicating by $\hat{R} < 1.01$, while $\hat{R}$ of Method 3 is even slightly smaller than that of Method 2, which suggests that Method 3 has slightly better convergence. This is expected because the unconstrained MH algorithm with parameter transformation has smoother movement in the unconstrained $(U, V)$ space without any boundary rejections. All three methods provide accurate estimates for $\mathbb{E}[X_i+Y_i|X_i+Y_i > 300]$, while Method 2 yields the most accurate estimates for $\text{Var}[X_i+Y_i|X_i+Y_i > 300]$ and the other two methods yield slightly less accurate estimates for the variance. Noticeably, in this low-dimensional setting with simple linear constraint, the naive rejection sampling (Method 1) is the fastest and provide reasonable estimates for the parameters of interest, but its acceptance rate remains very low ($<1\%$), which can be more problematic when a larger sample size is needed in higher-dimensional settings or with more complex and strict constraints.
 
-### Future Directions
+This project also has several limitations, which can be addressed in future research. First, this project focuses on a low-dimensional setting with a linear constraint, which may not generalize well to higher-dimensional problems or more complex constraints. Sampling from tMVN distributions can be more challenging in these cases. Second, the choice of the proposal distribution and the step sizes can significantly affect the performance of the MH algorithm. In this project, the scaling parameters were manually tuned to achieve a suggested target acceptance rate $\alpha \approx 0.35$. However, this theoretical value relies on some regularity conditions like standard Gaussian target densities, which is not fully satisfied in this setup. More systematic approaches like adaptively tuning the step size or the proposal covariance during the burn-in phase, or Hamiltonian Monte Carlo could be explored in future work. Finally, the performance of the three methods is mainly evaluated based on a one-dimensional summary statistic $X_i + Y_i$, which may not fully capture the performance in the original two-dimensional space. Future research could explore more comprehensive evaluation metrics that consider the joint distribution of $(X_i, Y_i)$; normalized density heatmaps of $(X_i, Y_i)$ pairs could be one such approach, which is included in Figure A1 in Appendix C.
 
 \newpage
 
@@ -457,10 +463,19 @@ density_plot
 
 ## Responsible Use of AI
 
+Large language models (LLMs) like Gemini and agents like GitHub Copilot (embedded in RStudio) were used in this project for coding and debugging assistance, refining the phrasing and format of the report, and cross-checking mathematical derivations. They were not used to generate any original ideas of this project.
+
 \newpage
 
 ## Appendix A (GitHub Link & Software Packages)
 The GitHub link for this project is: [https://github.com/ljy0401/stat535c_project.git](https://github.com/ljy0401/stat535c_project.git).
+
+The R packages used in this project are listed below:
+
+- `MASS`
+- `tidyverse`
+- `mvtnorm`
+- `coda`
 
 \newpage
 
@@ -621,7 +636,7 @@ estimates_over_ite_plot <- ggplot(
   theme_linedraw() +
   theme(
     legend.position = "bottom",
-    strip.text = element_text(size = 8),
+    strip.text = element_text(size = 7),
     plot.caption = element_text(hjust = 0)
   )
 ggsave(
@@ -637,502 +652,4 @@ estimates_over_ite_plot
 \newpage
 
 ## Appendix D (Code Implementation)
-```{r eval=FALSE}
-# compute the true values of the conditional expectation and variance 
-# of X_i + Y_i given the truncation threshold  X_i + Y_i > 300
-alpha <- (300 - 200) / sqrt(1800)
-lambda <- dnorm(alpha) / (1-pnorm(alpha))
-mu_sum <- 200 + sqrt(1800) * lambda
-var_sum <- 1800 * (1 - lambda * (lambda - alpha))
-```
-
-```{r eval=FALSE}
-library(MASS)
-library(tidyverse)
-set.seed(535)
-
-# naive rejection sampling
-n_draws <- 5000
-mu <- c(100, 100)
-sigma <- matrix(c(900, 0,
-                  0, 900), nrow = 2, byrow = TRUE)
-
-# sample from the bivariate normal distribution
-m1_time <- system.time({
-  draws <- mvrnorm(n = n_draws, mu = mu, Sigma = sigma)
-})
-m1_time <- m1_time["elapsed"]
-
-naive_df <- data.frame(
-  xi = draws[, 1],
-  yi = draws[, 2],
-  si = draws[, 1] + draws[, 2],
-  rejectornot = ifelse(draws[, 1] + draws[, 2] > 300, "Accept", "Reject")
-)
-
-naive_accept <- sum(naive_df$rejectornot == "Accept")
-naive_accept_rate <- sum(naive_df$rejectornot == "Accept")/n_draws
-naive_mean_si <- mean(naive_df$si[naive_df$rejectornot == "Accept"])
-naive_var_si <- var(naive_df$si[naive_df$rejectornot == "Accept"])
-
-naive_sample_plot <- ggplot(naive_df, aes(x = xi, y = yi, color = rejectornot)) +
-  geom_point(alpha = 0.6, size = 1) +
-  geom_abline(
-    intercept = 300,
-    slope = -1,
-    color = "red",
-    linewidth = 0.8
-  ) +
-  scale_color_manual(
-    values = c("Reject" = "lightgrey", "Accept" = "blue"),
-    labels = c("Accept" = "Accepted (X + Y > 300)",
-               "Reject" = "Rejected (X + Y <= 300)")
-  ) +
-  coord_fixed() +
-  labs(
-    title = "Naive Rejection Sampling (N = 5,000)",
-    subtitle = expression(paste("Truncation boundary: ", X[i]+Y[i]==300)),
-    x = expression(X[i]),
-    y = expression(Y[i]),
-    color = "Status"
-  ) +
-  theme_light() +
-  theme(legend.position = "right")
-ggsave(
-  filename = "visualizations/naive_sample_plot.png",
-  plot = naive_sample_plot
-)
-
-options(repr.plot.width=5, repr.plot.height=4)
-naive_sample_plot
-```
-
-```{r eval=FALSE}
-# compute the variance of U_i = \log(X_i+Y_i - 300)
-mu_S <- 200
-sd_S <- sqrt(1800)
-p_accept <- pnorm(300, mean = mu_S, sd = sd_S, lower.tail = FALSE) 
-
-eu <- integrate(
-  function(w) log(w) * dnorm(w, mean = mu_S-300, sd = sd_S) / p_accept,
-  lower = 0, upper = Inf
-)$value
-
-eu_square <- integrate(
-  function(w) (log(w))^2 * dnorm(w, mean = mu_S-300, sd = sd_S) / p_accept,
-  lower = 0, upper = Inf
-)$value
-var_u <- eu_square - eu^2
-```
-
-```{r eval=FALSE}
-# Selecting the scaling constants c2 and c3 for the proposal distributions 
-# in Method 2 and Method 3 to achieve comparable acceptance rates
-# Trial values manually adjusted, aiming for alpha = 0.35 for both methods
-library(mvtnorm)
-c2 <- 0.36   
-c3 <- 2.52  
-
-mu <- c(100, 100)
-sigma <- matrix(c(30^2, 0, 0, 30^2), nrow = 2)
-var_v <- 1800
-sd_xy <- 30
-
-n_chains <- 5
-n_burnin <- 1000
-n_sample <- 1000
-total_steps <- n_burnin + n_sample
-
-# Original bivariate normal density (X and Y are independent)
-f_N2 <- function(z) {
-  dmvnorm(z, mean = mu, sigma = sigma)
-}
-
-# Method 2: Constrained MH using direct formula
-# Manually chosen 5 initial states that satisfy the constraint X + Y > 300
-inits_m2 <- list(
-  c(160, 160),
-  c(190, 130),
-  c(130, 190),
-  c(175, 175),
-  c(210, 110)
-)
-
-prop_sd_m2 <- sqrt(c2) * c(sd_xy, sd_xy)
-acc_m2 <- numeric(n_chains)
-
-for (m in seq_len(n_chains)) {
-  curr <- inits_m2[[m]]
-  accepts <- 0
-  
-  for (t in seq_len(total_steps)) {
-    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m2)
-    
-    # Numerator: f_{N2}(z*) * I(x* + y* > 300)
-    if (prop[1] + prop[2] > 300) {
-      alpha <- min(1, f_N2(prop) / f_N2(curr))
-      if (runif(1) < alpha) {
-        curr <- prop
-        if (t > n_burnin) accepts <- accepts + 1
-      }
-    }
-    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0
-    # -> reject automatically
-  }
-  acc_m2[m] <- accepts / n_sample
-}
-
-# Method 3: Unconstrained MH with Parameter Transformation
-# Inverse transformation f^{-1}(w)
-f_inv <- function(w) {
-  u <- w[1]
-  v <- w[2]
-  eu <- exp(u)
-  c(0.5 * (eu + 300 + v), 0.5 * (eu + 300 - v))
-}
-
-# proportional transformed density: f_{N2}(f^{-1}(w)) * 0.5 * exp(u)
-pi_w <- function(w) {
-  f_N2(f_inv(w)) * 0.5 * exp(w[1])
-}
-
-# manually choose 5 initial states in the unconstrained space for method 3
-inits_m3 <- list(
-  c(log(20), 0),
-  c(log(10), 40),
-  c(log(10), -40),
-  c(log(50), 20),
-  c(log(5), -20)
-)
-
-prop_sd_m3 <- sqrt(c3) * sqrt(c(var_u, var_v))
-acc_m3 <- numeric(n_chains)
-
-for (m in seq_len(n_chains)) {
-  curr <- inits_m3[[m]]
-  accepts <- 0
-  
-  for (t in seq_len(total_steps)) {
-    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m3)
-    
-    alpha <- min(1, pi_w(prop) / pi_w(curr))
-    if (runif(1) < alpha) {
-      curr <- prop
-      if (t > n_burnin) accepts <- accepts + 1
-    }
-  }
-  acc_m3[m] <- accepts / n_sample
-}
-```
-
-```{r eval=FALSE}
-library(coda)
-# Method 2: running the constrained MH algorithm to sample (x_i, y_i) 
-set.seed(535)
-m2_x_sample <-numeric(n_chains * n_sample)
-m2_y_sample <-numeric(n_chains * n_sample)
-m2_x_plus_y_sample <-numeric(n_chains * n_sample)
-num_accepts_m2 <- numeric(n_chains)
-
-# Manually chosen 5 initial states that satisfy the constraint X + Y > 300
-inits_m2_sampling <- list(
-  c(168, 150),
-  c(190, 119),
-  c(140, 190),
-  c(165, 165),
-  c(208, 100)
-)
-
-m2_time <- system.time({
-  for (m in seq_len(n_chains)) {
-  curr <- inits_m2_sampling[[m]]
-  accepts <- 0
-  
-  for (t in seq_len(total_steps)) {
-    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m2)
-    
-    # Numerator: f_{N2}(z*) * I(x* + y* > 300)
-    if (prop[1] + prop[2] > 300) {
-      alpha <- min(1, f_N2(prop) / f_N2(curr))
-      if (runif(1) < alpha) {
-        curr <- prop
-        if (t > n_burnin) accepts <- accepts + 1
-      } 
-    }
-    if (t > n_burnin) {
-        m2_x_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1]
-        m2_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[2]
-        m2_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- curr[1] + curr[2]
-    }
-    # If prop[1] + prop[2] <= 300, indicator is 0 -> alpha = 0 
-    # -> reject automatically
-  }
-  num_accepts_m2[m] <- accepts 
-}
-})
-
-m2_time <- m2_time["elapsed"]
-
-total_num_accept <- sum(num_accepts_m2)
-num_accepts_rate_m2 <- num_accepts_m2 / n_sample
-expected_accept_rate_m2 <- mean(num_accepts_rate_m2)
-```
-```{r eval=FALSE}
-m2_data <- data.frame(
-  chain = rep(c("chain1", "chain2", "chain3", "chain4", "chain5"),
-              each = n_sample),
-  x = m2_x_sample,
-  y = m2_y_sample,
-  x_plus_y = m2_x_plus_y_sample
-)
-```
-
-```{r eval=FALSE}
-# Method 3: running the unconstrained MH algorithm to sample (x_i, y_i) 
-set.seed(535)
-m3_x_sample <-numeric(n_chains * n_sample)
-m3_y_sample <-numeric(n_chains * n_sample)
-m3_x_plus_y_sample <-numeric(n_chains * n_sample)
-num_accepts_m3 <- numeric(n_chains)
-
-# Manually chosen 5 initial states for U and V
-inits_m3_sampling <- list(
-  c(log(0.8), 0),
-  c(log(0.5), 40),
-  c(log(10), -40),
-  c(log(50), 20),
-  c(log(0.2), -20)
-)
-
-m3_time <- system.time({
-  for (m in seq_len(n_chains)) {
-  curr <- inits_m3_sampling[[m]]
-  accepts <- 0
-  
-  for (t in seq_len(total_steps)) {
-    prop <- curr + rnorm(2, mean = 0, sd = prop_sd_m3)
-    alpha <- min(1, pi_w(prop) / pi_w(curr))
-    
-    if (runif(1) < alpha) {
-      curr <- prop
-      if (t > n_burnin) accepts <- accepts + 1}
-    if (t > n_burnin) {
-        m3_x_sample[(m-1)*n_sample + (t-n_burnin)] <- 
-          0.5 * (exp(curr[1])+300+curr[2])
-        m3_y_sample[(m-1)*n_sample + (t-n_burnin)] <- 
-          0.5 * (exp(curr[1])+300-curr[2])
-        m3_x_plus_y_sample[(m-1)*n_sample + (t-n_burnin)] <- exp(curr[1]) + 300
-    }
-  }
-  num_accepts_m3[m] <- accepts 
-}})
-
-m3_time <- m3_time["elapsed"]
-
-total_num_accept_m3 <- sum(num_accepts_m3)
-num_accepts_rate_m3 <- num_accepts_m3 / n_sample
-expected_accept_rate_m3 <- mean(num_accepts_rate_m3)
-```
-```{r eval=FALSE}
-m3_data <- data.frame(
-  chain = rep(c("chain1", "chain2", "chain3", "chain4", "chain5"),
-              each = n_sample),
-  x = m3_x_sample,
-  y = m3_y_sample,
-  x_plus_y = m3_x_plus_y_sample
-)
-```
-
-```{r eval=FALSE}
-# Compute the ESS and R-hat for X + Y across all 5 chains for both methods
-# Build mcmc.list using X + Y samples across all 5 chains
-make_xplusy_mcmc <- function(df, n_chains = 5, n_sample = 1000) {
-  chains <- lapply(seq_len(n_chains), function(m) {
-    idx <- ((m - 1) * n_sample + 1):(m * n_sample)
-    mcmc(df$x_plus_y[idx])
-  })
-  mcmc.list(chains)
-}
-
-m2_sum_mcmc <- make_xplusy_mcmc(m2_data)
-m3_sum_mcmc <- make_xplusy_mcmc(m3_data)
-
-# Gelman-Rubin R-hat for X + Y
-rhat_xplusy_m2 <- gelman.diag(m2_sum_mcmc, 
-                              autoburnin = FALSE)$psrf[1, "Point est."]
-rhat_xplusy_m3 <- gelman.diag(m3_sum_mcmc, 
-                              autoburnin = FALSE)$psrf[1, "Point est."]
-
-# Total Effective Sample Size for X + Y (across all 5 chains)
-ess_xplusy_m2 <- effectiveSize(m2_sum_mcmc)
-ess_xplusy_m3 <- effectiveSize(m3_sum_mcmc)
-```
-
-```{r eval=FALSE}
-# create the trace and density plots
-trace_density_plot_df <- bind_rows(
-  m2_data %>% mutate(method = 
-                       "Method 2: Constrained MH"),
-  m3_data %>% mutate(method = 
-                       "Method 3: Unconstrained MH with Parameter Transformation")
-) %>% mutate(iteration = rep(1:n_sample, times = n_chains * 2))
-
-density_plot <- ggplot(trace_density_plot_df, aes(x = x_plus_y, color = chain)) +
-  geom_line(stat = "density", size = 0.6) +
-  facet_wrap(~method, nrow = 1) +
-  labs(
-    title = "Density Plots of X + Y for Method 2 and Method 3 Across 5 Chains",
-    x = expression(X[i] + Y[i]),
-    y = "Density",
-    color = "Chain"
-  ) +
-  theme_linedraw() +
-  theme(legend.position = "bottom")+
-  theme(strip.text = element_text(size = 8))
-ggsave(
-  filename = "visualizations/density_plot.png",
-  plot = density_plot
-)
-
-trace_plot <- ggplot(trace_density_plot_df, aes(x = iteration, 
-                                                y = x_plus_y, color = chain)) +
-  geom_line(size = 0.6) +
-  facet_wrap(~method, nrow = 1) +
-  labs(
-    title = "Trace Plots of X + Y for Method 2 and Method 3", 
-    subtitle = "Over 1,000 Sampling Iterations Across 5 Chains",
-    x = "Iteration",
-    y = expression(X[i] + Y[i]),
-    color = "Chain"
-  ) +
-  theme_linedraw() +
-  ylim(250, 450) +
-  theme(legend.position = "bottom")+
-  theme(strip.text = element_text(size = 8))
-ggsave(
-  filename = "visualizations/trace_plot.png",
-  plot = trace_plot
-)
-```
-
-```{r eval=FALSE}
-# create the bivariate density heatmaps of (X, Y) across chains and methods
-heatmap_df <- trace_density_plot_df %>%
-  mutate(
-    method = fct_recode(
-      factor(method),
-      "Method 2" = "Method 2: Constrained MH",
-      "Method 3" = "Method 3: Unconstrained MH with Parameter Transformation"
-    )
-  )
-
-xy_density_heatmap_plot <- ggplot(heatmap_df, aes(x = x, y = y)) +
-  stat_density_2d_filled(
-    aes(fill = after_stat(level)),
-    contour_var = "ndensity",
-    bins = 8
-  ) +
-  geom_abline(
-    intercept = 300,
-    slope = -1,
-    color = "red",
-    linetype = "dashed",
-    linewidth = 0.5
-  ) +
-  facet_grid(rows = vars(method), cols = vars(chain)) +
-  coord_equal(xlim = c(90, 240), ylim = c(90, 240)) +
-  labs(
-    title = "2D Density Heatmaps of (X, Y) Pairs Across 5 Chains For Each Methods",
-    subtitle = "Red dashed line shows the truncation boundary X + Y = 300",
-    x = expression(X[i]),
-    y = expression(Y[i]),
-    fill = "Normalized Density",
-    caption = paste("Figure A1: The 2D normalized density heatmaps of (X, Y)", 
-                    "pairs across 5 chains for each method.\n", 
-                    "Note: The density is normalized to the range [0, 1]", 
-                    "for each chain and method.")
-  ) +
-  theme_classic() +
-  theme(
-    strip.text = element_text(size = 8),
-    axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
-    axis.text.y = element_text(size = 7),
-    legend.position = "bottom"
-  )
-ggsave(
-  filename = "visualizations/xy_density_heatmap_plot.png",
-  plot = xy_density_heatmap_plot)
-```
-
-```{r eval=FALSE}
-# drawing the cumulative estimates plot
-ref_lines_df <- tibble(
-  statistic = factor(
-    c("Cumulative Mean", "Cumulative Variance"),
-    levels = c("Cumulative Mean", "Cumulative Variance")
-  ),
-  true_val = c(mu_sum, var_sum)
-)
-
-cum_mean_var_df <- trace_density_plot_df %>%
-  group_by(method, chain) %>%
-  arrange(iteration, .by_group = TRUE) %>%
-  mutate(
-    cum_mean = cummean(x_plus_y),
-    cum_var  = c(
-      NA_real_,
-      sapply(2:n(), function(k) var(x_plus_y[1:k], na.rm = TRUE))
-    )
-  ) %>%
-  ungroup() %>%
-  pivot_longer(
-    cols = c(cum_mean, cum_var),
-    names_to = "statistic",
-    values_to = "estimate"
-  ) %>%
-  mutate(
-    statistic = factor(
-      statistic,
-      levels = c("cum_mean", "cum_var"),
-      labels = c("Cumulative Mean", "Cumulative Variance")
-    )
-  )
-
-estimates_over_ite_plot <- ggplot(
-  cum_mean_var_df,
-  aes(x = iteration, y = estimate, color = chain)
-) +
-  geom_line(linewidth = 0.6, na.rm = TRUE) +
-  geom_hline(
-    data = ref_lines_df,
-    aes(yintercept = true_val),
-    linetype = "dashed",
-    color = "red",
-    linewidth = 0.5
-  ) +
-  facet_grid(
-    rows = vars(statistic),
-    cols = vars(method),
-    scales = "free_y"
-  ) +
-  labs(
-    title = "Cumulative Estimates of the Conditional Mean and Variance",
-    subtitle = "Across 5 Chains for Method 2 and Method 3",
-    caption = paste("Figure A2: The cumulative estimates of ", 
-                    "the conditional mean and variance across 5 chains\n", 
-                    "for Method 2 and Method 3."),
-    x = "Iteration",
-    y = "Cumulative Estimates",
-    color = "Chain"
-  ) +
-  theme_linedraw() +
-  theme(
-    legend.position = "bottom",
-    strip.text = element_text(size = 8),
-    plot.caption = element_text(hjust = 0)
-  )
-ggsave(
-  filename = "visualizations/estimates_over_ite_plot.png",
-  plot = estimates_over_ite_plot
-)
-```
+The code implementation for this project is provided in the `src` folder on GitHub, which can be accessed at [https://github.com/ljy0401/stat535c_project/tree/main/src](https://github.com/ljy0401/stat535c_project/tree/main/src).
