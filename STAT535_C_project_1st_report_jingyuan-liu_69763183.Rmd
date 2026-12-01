@@ -504,7 +504,7 @@ It is not hard to convince that $u \in (-\infty, \infty)$ and $v \in (-\infty, \
 The following inverse transformation function $f^{-1}$ can be derived:
 $$\begin{aligned} x + y &= e^u + 300, \\ x - y &= v, \end{aligned}$$
 which implies that 
-$$\begin{aligned} x &= \frac{1}{2}\big(e^u + 300 + v\big), \\ y &= \frac{1}{2}\big(e^u + 300 - v\big). \end{aligned}.$$
+$$\begin{aligned} x &= \frac{1}{2}\big(e^u + 300 + v\big), \\ y &= \frac{1}{2}\big(e^u + 300 - v\big). \end{aligned}$$
 Therefore, the inverse transformation function is:
 $f^{-1}(\mathbf{w})=\big(\frac{1}{2}(e^u + 300 + v), \frac{1}{2}(e^u + 300 - v)\big)^T$
 
