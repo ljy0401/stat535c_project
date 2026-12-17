@@ -381,6 +381,113 @@ ggsave(
 ```
 
 ```{r eval=FALSE}
+set.seed(535)
+# naive rejection sampling with 15000 samples
+n_draws_15000 <- 15000
+mu <- c(100, 100)
+sigma <- matrix(c(900, 0,
+                  0, 900), nrow = 2, byrow = TRUE)
+
+# sample from the bivariate normal distribution
+m1_draws_15000 <- mvrnorm(n = n_draws_15000, mu = mu, Sigma = sigma)
+
+m1df_15000 <- data.frame(
+  xi = m1_draws_15000[, 1],
+  yi = m1_draws_15000[, 2],
+  si = m1_draws_15000[, 1] + m1_draws_15000[, 2],
+  rejectornot = ifelse(m1_draws_15000[, 1] + m1_draws_15000[, 2] > 300, 
+                       "Accept", "Reject")
+)
+
+naive_var_si15000 <- var(m1df_15000$si[m1df_15000$rejectornot == "Accept"])
+
+# naive rejection sampling with 25000 samples
+n_draws_25000 <- 25000
+mu <- c(100, 100)
+sigma <- matrix(c(900, 0,
+                  0, 900), nrow = 2, byrow = TRUE)
+
+# sample from the bivariate normal distribution
+m1_draws_25000 <- mvrnorm(n = n_draws_25000, mu = mu, Sigma = sigma)
+
+m1df_25000 <- data.frame(
+  xi = m1_draws_25000[, 1],
+  yi = m1_draws_25000[, 2],
+  si = m1_draws_25000[, 1] + m1_draws_25000[, 2],
+  rejectornot = ifelse(m1_draws_25000[, 1] + m1_draws_25000[, 2] > 300, 
+                       "Accept", "Reject")
+)
+
+naive_var_si25000 <- var(m1df_25000$si[m1df_25000$rejectornot == "Accept"])
+```
+
+```{r eval=FALSE}
+# method 2 with 3000 and 5000 sampling iterations per chain
+set.seed(535)
+run_m2_var <- function(n_sample, n_burnin = 1000, n_chains = 5,
+                       inits = inits_m2_sampling, prop_sd = prop_sd_m2) {
+  total_steps <- n_burnin + n_sample
+  m2_x_plus_y_sample <- numeric(n_chains * n_sample)
+
+  for (m in seq_len(n_chains)) {
+    curr <- inits[[m]]
+
+    for (t in seq_len(total_steps)) {
+      prop <- curr + rnorm(2, mean = 0, sd = prop_sd)
+
+      if (prop[1] + prop[2] > 300) {
+        alpha <- min(1, f_N2(prop) / f_N2(curr))
+        if (runif(1) < alpha) {
+          curr <- prop
+        }
+      }
+      if (t > n_burnin) {
+        m2_x_plus_y_sample[(m - 1) * n_sample + (t - n_burnin)] <- 
+          curr[1] + curr[2]
+      }
+    }
+  }
+
+  var(m2_x_plus_y_sample)
+}
+
+m2_var_si3000 <- run_m2_var(3000)
+m2_var_si5000 <- run_m2_var(5000)
+```
+
+```{r eval=FALSE}
+# method 3 with 3000 and 5000 sampling iterations per chain
+set.seed(535)
+run_m3_var <- function(n_sample, n_burnin = 1000, n_chains = 5,
+                       inits = inits_m3_sampling, prop_sd = prop_sd_m3) {
+  total_steps <- n_burnin + n_sample
+  m3_x_plus_y_sample <- numeric(n_chains * n_sample)
+
+  for (m in seq_len(n_chains)) {
+    curr <- inits[[m]]
+
+    for (t in seq_len(total_steps)) {
+      prop <- curr + rnorm(2, mean = 0, sd = prop_sd)
+      alpha <- min(1, pi_w(prop) / pi_w(curr))
+
+      if (runif(1) < alpha) {
+        curr <- prop
+      }
+      if (t > n_burnin) {
+        m3_x_plus_y_sample[(m - 1) * n_sample + (t - n_burnin)] <-
+          exp(curr[1]) + 300
+      }
+    }
+  }
+
+  var(m3_x_plus_y_sample)
+}
+
+m3_var_si3000 <- run_m3_var(3000)
+m3_var_si5000 <- run_m3_var(5000)
+```
+
+```{r eval=FALSE}
 # create the bivariate density heatmaps of (X, Y) across chains and methods
 heatmap_df <- trace_density_plot_df %>%
   mutate(
